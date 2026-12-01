@@ -23,6 +23,7 @@ endfunction()
 # Removing cl's Debug-only /RTC1 and /Od edits the *directory-scoped* Debug flags
 # (hence PARENT_SCOPE), so keep each force-optimized target in its own
 # subdirectory -- the usual case. The rest of the project keeps the defaults.
+# Under MSVC the target is not scanned for C++ modules, so it cannot use them.
 #
 # A consumer that shares a precompiled header across its targets must leave
 # this one out: the flags below are not the ones such an image was created
@@ -40,6 +41,14 @@ function(esimd_force_optimization target)
             set(CMAKE_${lang}_FLAGS_DEBUG "${CMAKE_${lang}_FLAGS_DEBUG}"
                     PARENT_SCOPE)
         endforeach ()
+
+        # A scanned target gets its own `import std` BMI target (CMake 4.5),
+        # built under the target's options, so /O2 below, but under the
+        # directory flags and MSVC_RUNTIME_CHECKS of wherever CMake first made
+        # the std module, so /RTC1 too: D8016 in Debug. ESIMD imports no
+        # modules, so its force-optimized targets skip the scan; a consumer's
+        # own targets keep theirs.
+        set_target_properties(${target} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
 
         # clang-cl reports CXX_COMPILER_ID==Clang but parses the MSVC-style
         # driver, so its GCC-style flags must tunnel through /clang: or they are
