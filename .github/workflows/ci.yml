@@ -184,7 +184,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure -V
 
   # Build only: the tests are compiled for the simulator and nothing runs them.
   build-ios:
