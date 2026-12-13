@@ -12,6 +12,11 @@ include(ESIMDTargetSetup)
 option(ESIMD_UNITY_BUILD "Compile ESIMD as a CMake unity build" OFF)
 option(ESIMD_BUILD_TESTS "Build the ESIMD tests and benchmark" OFF)
 
+if (EMSCRIPTEN)
+    option(ESIMD_WASM_SIMD
+            "Compile ESIMD and everything linking it with -msimd128" ON)
+endif ()
+
 add_subdirectory(Lib/ESIMD)
 
 if (PROJECT_IS_TOP_LEVEL OR ESIMD_BUILD_TESTS)

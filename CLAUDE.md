@@ -47,6 +47,14 @@ cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Debug -DESIMD_UNITY_BUILD=ON \
 # A universal build has no AVX2 translation unit (see below)
 cmake -G Ninja -B build-universal -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 
+# WebAssembly (emsdk activated, emsdk_env.sh sourced): SIMD128 by default,
+# -DESIMD_WASM_SIMD=OFF for the scalar build. emcmake sets node from emsdk as
+# CMAKE_CROSSCOMPILING_EMULATOR, so ctest runs the suite under it
+emcmake cmake -G Ninja -B build-wasm -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-wasm
+ctest --test-dir build-wasm --output-on-failure
+node build-wasm/Tests/ESIMDBench.js
+
 # Format edited files
 clang-format -i <files>
 ```
@@ -58,7 +66,13 @@ arm64, Linux GCC and Clang, and Windows x64 and ARM64 on MSVC and clang-cl.
 Every one of those lanes compiles through ccache in depend mode
 (`CCACHE_DEPEND=1`), and the Windows lanes embed debug info in each object
 (`/Z7`), since the shared PDB of `/Zi` is something no per-object cache can
-restore. The benchmark is built there but never run on CI. Two more lanes
+restore. The benchmark is built there but never run on CI. Two WebAssembly
+lanes (Emscripten pinned by `EMSDK_VERSION` through
+`emscripten-core/setup-emsdk`, ccache in depend mode too) build with
+`emcmake` and run the tests in emsdk's node, one with SIMD128 and one with
+`ESIMD_WASM_SIMD=OFF`. There NanoTest cannot list the tests at build time, so
+it registers the whole executable as one ctest entry, `ESIMDTests`, which still
+runs every test and fails if any does. Two more lanes
 build only, with no ccache: the iOS simulator (Xcode generator, code signing
 off) and Android arm64-v8a (the NDK installed with sdkmanager, its
 `android.toolchain.cmake` at API 33). The tests compile on both and nothing
@@ -77,6 +91,10 @@ build but not run it, so the AVX2 path is first exercised by CI's x64 lanes.
   and `ESIMDBench`, which fetch NanoTest and ea_data_structures via CPM
   (`CMake/FindNanoTest.cmake`, `CMake/FindEADataStructures.cmake`). The
   library itself fetches nothing and links nothing.
+- `ESIMD_WASM_SIMD` (default `ON`, defined only under Emscripten): adds
+  `-msimd128` to the library as a PUBLIC compile option and an INTERFACE link
+  option (see the CMake rules below). Off, the wasm build is the scalar
+  fallback.
 
 ### Co-developing with a consumer
 
@@ -105,10 +123,12 @@ Two halves with opposite compilation rules, and the distinction is the point:
 The array half, bottom up:
 
 - `Common.h` — the shared standard-library includes.
-- `Backend/` — `Scalar`, `Sse2`, `Avx2` and `Neon`: each a struct of lane types
-  (`U8`, `U32`, `F4`, and `F32` with its integer companion `I32`) with the
-  same operation set. `Scalar` is the reference the
+- `Backend/` — `Scalar`, `Sse2`, `Avx2`, `Neon` and `Wasm` (SIMD128): each a
+  struct of lane types (`U8`, `U32`, `F4`, and `F32` with its integer companion
+  `I32`) with the same operation set. `Scalar` is the reference the
   SIMD backends mirror lane-for-lane and the oracle the tests validate against.
+  `Wasm` uses standard SIMD128 only, never relaxed SIMD, whose results are
+  implementation-defined.
 - `Kernels/` — the image kernels (`SwapRedBlue`, `Bilinear`, `ResizeBilinear`,
   `WarpAffine`), each written once as a template over a backend `B`. The main
   loop processes `B::U32::lanes` pixels at a time and the remainder runs through
@@ -116,13 +136,16 @@ The array half, bottom up:
   `FindByte.h` holds the byte scans and `Math.h` the elementwise math
   functions (`exp`, `exp2`, `log`, `log2`, `sin`, `cos`, `tanh`) over `F32`.
 - `Tu/` — one translation unit per ISA, instantiating the kernels for its
-  backend: `Scalar.cpp`, `Baseline.cpp` (SSE2 on x86-64, NEON on arm64, the
-  ISA the whole target is compiled for) and `Avx2.cpp`, which alone is
+  backend: `Scalar.cpp`, `Baseline.cpp` (SSE2 on x86-64, NEON on arm64,
+  SIMD128 on WebAssembly built with `-msimd128` and nothing on WebAssembly
+  without it, where dispatch falls back to `Scalar`; the ISA the whole target
+  is compiled for) and `Avx2.cpp`, which alone is
   compiled with `-mavx2 -mfma` / `/arch:AVX2`. `ArrayOps.cpp` holds the
   float-array primitives and reductions: memory-bound and auto-vectorized, so
   they need no backend and no dispatch. `MirroredCrop.cpp` is a byte copy that
   lives here purely to be built `-O3`.
-- `Dispatch/` — `Cpu.{h,cpp}` is CPUID feature detection (`hasAvx2Fma`);
+- `Dispatch/` — `Cpu.{h,cpp}` is CPUID feature detection (`hasAvx2Fma`,
+  always false off x86-64, wasm included);
   `Dispatch.cpp` is the public entry points, each resolving its backend once
   into a function pointer. That pointer is a deliberate, non-inlinable
   boundary between baseline and AVX2 code.
@@ -154,7 +177,20 @@ happens to be inconvenient:
   be expressed per slice of an Apple universal compile, so a universal build
   has no `Avx2.cpp` and its x86-64 slice runs the SSE2 baseline.
   `ESIMD_HAS_AVX2` is a PUBLIC define so every consumer sees the same
-  declarations in `Backends.h`.
+  declarations in `Backends.h`. Emscripten is excluded by name as well (its
+  toolchain reports the processor as `x86`).
+- **WebAssembly SIMD128 is target-wide, and PUBLIC**: the one exception to
+  "ISA flags per source". The per-source rule protects a runtime-dispatched
+  ISA from leaking into baseline code that must run on any CPU; wasm has no
+  such boundary, since an engine without SIMD128 rejects a module holding a
+  single SIMD opcode, so it is a baseline like SSE2 on x86-64. `-msimd128` is
+  therefore a PUBLIC compile option (and INTERFACE link option, for a
+  consumer's LTO) under `ESIMD_WASM_SIMD`: consumers compile at the ISA their
+  module will need anyway, `Vector.h` gets SIMD128 at their settings, and
+  `Backends.h` sees the same `__wasm_simd128__` in the library and in every
+  includer. `esimd_force_optimization` takes its GCC/Clang path under emcc
+  (`-O3 -ffp-contract=off`; standard SIMD128 has no FMA to contract into
+  anyway), and the no-LTO rule holds unchanged.
 - **Shared precompiled headers**: a consumer that shares one image across its
   targets must leave `ESIMD` out of it; the flags above are not the ones the
   image was created under, and MSVC rejects the mismatch outright. eacp's PCH
@@ -175,7 +211,9 @@ no reciprocal/rsqrt estimates, no min/max, whose NaN rules differ between SSE
 and NEON), float-to-int conversion only of values already integral and in
 range (`cvttps` and NEON disagree outside it), and every NaN returned is the
 input passed through a select or a constant, never one produced by
-arithmetic (x86 and ARM give it different sign bits). The test
+arithmetic (x86 and ARM give it different sign bits, and wasm leaves it
+nondeterministic). The `Wasm` backend has the same constraints: no relaxed
+SIMD, and `i32x4.trunc_sat` saturates like NEON. The test
 `ESIMD/mathOracleMatchesRecordedBits` pins the scalar oracle's output bits as
 recorded on arm64, so a deliberate change to a math kernel must update those
 hashes.
@@ -186,6 +224,10 @@ hashes.
 against the scalar oracle at pixel counts chosen to straddle every lane width —
 zero, sub-lane, exact multiples and odd remainders — and the dispatched entry
 points against the oracle again. An AVX2 case self-skips on a CPU without it.
+`ESIMD/vectorMatchesScalarLoop` exercises `Vector.h` at the test target's
+own width, with exact small-integer values so a fused and an unfused
+multiply-add agree. Under Emscripten the tests and the benchmark link with
+`-sALLOW_MEMORY_GROWTH=1`.
 `Tests/ESIMDBench.cpp` times the scalar reference against the active backend
 and disables auto-vectorization on its reference loops so the comparison shows
 the SIMD win. Both use `EA::Vector`/`EA::Array`/`EA::Span` from
@@ -212,4 +254,5 @@ Always run clang-format for edited code files.
 
 New source files are added to `Lib/ESIMD/CMakeLists.txt` under
 `target_sources(ESIMD PRIVATE ...)`; a new ISA gets a translation unit of its
-own under `Tu/` with its flag applied per source, never target-wide.
+own under `Tu/` with its flag applied per source, never target-wide (the
+WebAssembly SIMD128 baseline above is the reasoned exception).

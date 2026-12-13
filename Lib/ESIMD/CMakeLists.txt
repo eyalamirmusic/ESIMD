@@ -30,8 +30,10 @@ endforeach ()
 # The AVX2 backend is a separately compiled, runtime-selected translation unit.
 # It exists only for a single-arch x86-64 build: a per-source -mavx2 cannot be
 # expressed per-slice in an Apple universal (arm64;x86_64) compile, so a
-# universal x86 slice falls back to the SSE2 baseline instead.
-if (_esimd_x86 AND NOT _esimd_arm)
+# universal x86 slice falls back to the SSE2 baseline instead. Emscripten names
+# its processor x86, which the match above already skips; it is excluded by
+# name too, since wasm has no AVX2 and no CPUID to select it with.
+if (_esimd_x86 AND NOT _esimd_arm AND NOT EMSCRIPTEN)
     target_sources(ESIMD PRIVATE Tu/Avx2.cpp)
     # PUBLIC so consumers (tests, callers) see a consistent declaration of the
     # AVX2 entry points and the dispatcher references a symbol that exists.
@@ -48,6 +50,19 @@ if (_esimd_x86 AND NOT _esimd_arm)
     set_source_files_properties(Tu/Avx2.cpp PROPERTIES
             COMPILE_OPTIONS "${_esimd_avx2_flags}"
             SKIP_UNITY_BUILD_INCLUSION ON)
+endif ()
+
+# WebAssembly SIMD128 is the baseline ISA of a whole module, not a dispatched
+# one: an engine without it rejects any module that holds a single SIMD opcode,
+# so there is no per-TU boundary to protect the way there is for AVX2, and no
+# runtime fallback to keep clean. The flag is therefore PUBLIC rather than
+# per-source: consumers compile at the ISA the module will run on anyway, which
+# is what Vector.h (built at the consumer's settings) needs, and Backends.h
+# sees the same __wasm_simd128__ in the library and in every includer. It is
+# also a link option, since a consumer's LTO compiles at link time.
+if (EMSCRIPTEN AND ESIMD_WASM_SIMD)
+    target_compile_options(ESIMD PUBLIC -msimd128)
+    target_link_options(ESIMD INTERFACE -msimd128)
 endif ()
 
 esimd_set_warnings(ESIMD)

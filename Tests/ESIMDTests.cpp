@@ -1,5 +1,6 @@
 #include <ESIMD/Backends.h>
 #include <ESIMD/Ops.h>
+#include <ESIMD/Vector.h>
 
 #include <NanoTest/NanoTest.h>
 #include <ea_data_structures/Structures/Array.h>
@@ -130,6 +131,8 @@ auto tBaselineSwapMatchesScalar = test("ESIMD/baselineSwapMatchesScalar") = []
     checkSwapAgainstScalar(&esimd::backends::swapRedBlue_sse2);
 #elif defined(__aarch64__) || defined(_M_ARM64)
     checkSwapAgainstScalar(&esimd::backends::swapRedBlue_neon);
+#elif defined(__wasm_simd128__)
+    checkSwapAgainstScalar(&esimd::backends::swapRedBlue_wasm);
 #endif
 };
 
@@ -166,6 +169,8 @@ auto tBaselineResizeMatchesScalar = test("ESIMD/baselineResizeMatchesScalar") = 
     checkResizeAgainstScalar(&esimd::backends::resizeBilinear_sse2);
 #elif defined(__aarch64__) || defined(_M_ARM64)
     checkResizeAgainstScalar(&esimd::backends::resizeBilinear_neon);
+#elif defined(__wasm_simd128__)
+    checkResizeAgainstScalar(&esimd::backends::resizeBilinear_wasm);
 #endif
 };
 
@@ -217,6 +222,8 @@ auto tBaselineWarpMatchesScalar = test("ESIMD/baselineWarpMatchesScalar") = []
     checkWarpAgainstScalar(&esimd::backends::warpAffineInverse_sse2);
 #elif defined(__aarch64__) || defined(_M_ARM64)
     checkWarpAgainstScalar(&esimd::backends::warpAffineInverse_neon);
+#elif defined(__wasm_simd128__)
+    checkWarpAgainstScalar(&esimd::backends::warpAffineInverse_wasm);
 #endif
 };
 
@@ -513,6 +520,11 @@ EA::Vector<ScanBackend> scanBackends()
                   &esimd::backends::findFirst_neon,
                   &esimd::backends::findFirstNot_neon,
                   &esimd::backends::countOf_neon});
+#elif defined(__wasm_simd128__)
+    backends.add({"wasm",
+                  &esimd::backends::findFirst_wasm,
+                  &esimd::backends::findFirstNot_wasm,
+                  &esimd::backends::countOf_wasm});
 #endif
     return backends;
 }
@@ -836,6 +848,15 @@ EA::Vector<MathFunction> mathFunctions()
                 &sin_neon,
                 &cos_neon,
                 &tanh_neon});
+#elif defined(__wasm_simd128__)
+    addBackend(functions,
+               {&exp_wasm,
+                &exp2_wasm,
+                &log_wasm,
+                &log2_wasm,
+                &sin_wasm,
+                &cos_wasm,
+                &tanh_wasm});
 #endif
 
     addBackend(functions,
@@ -1288,4 +1309,62 @@ auto tOpsMathHelpersAcceptSpans = test("ESIMD/opsMathHelpersAcceptSpans") = []
     auto fixed = EA::Array<float, 4> {1.f, 2.f, 4.f, 8.f};
     esimd::log2(fixed);
     check(fixed[0] == 0.f && fixed[1] == 1.f && fixed[2] == 2.f && fixed[3] == 3.f);
+};
+
+// The register-level type at whatever width this file is compiled for. Small
+// integers only, so every sum and product is exact and a fused multiply-add
+// gives the same answer as a separate one.
+auto tVectorMatchesScalarLoop = test("ESIMD/vectorMatchesScalarLoop") = []
+{
+    using esimd::F32;
+    constexpr int count = 16;
+    static_assert(count % F32::lanes == 0);
+
+    float a[count], b[count], c[count];
+    for (int i = 0; i < count; ++i)
+    {
+        a[i] = static_cast<float>(i % 7) - 3.f;
+        b[i] = static_cast<float>(i % 5) - 2.f;
+        c[i] = static_cast<float>(i);
+    }
+
+    float sum[count], product[count], fused[count], low[count], high[count];
+    auto total = 0.f;
+    for (int i = 0; i < count; i += F32::lanes)
+    {
+        const auto x = F32::load(a + i);
+        const auto y = F32::load(b + i);
+        const auto z = F32::load(c + i);
+        F32::store(sum + i, x + y);
+        F32::store(product + i, x * y);
+        F32::store(fused + i, z.fma(x, y));
+        F32::store(low + i, F32::min(x, y));
+        F32::store(high + i, F32::max(x, y));
+        total += (x - y).reduceAdd();
+    }
+
+    auto expectedTotal = 0.f;
+    for (int i = 0; i < count; ++i)
+    {
+        check(sum[i] == a[i] + b[i]);
+        check(product[i] == a[i] * b[i]);
+        check(fused[i] == c[i] + a[i] * b[i]);
+        check(low[i] == std::min(a[i], b[i]));
+        check(high[i] == std::max(a[i], b[i]));
+        expectedTotal += a[i] - b[i];
+    }
+    check(total == expectedTotal);
+
+    const auto three = 3.f;
+    float splat[F32::lanes];
+    F32::store(splat, F32::loadBroadcast(&three) + F32::zero());
+    for (auto x: splat)
+        check(x == 3.f);
+
+    const auto partial = esimd::loadPartial(c + 1, 1);
+    float staged[F32::lanes];
+    F32::store(staged, partial);
+    check(staged[0] == 1.f);
+    for (int i = 1; i < F32::lanes; ++i)
+        check(staged[i] == 0.f);
 };

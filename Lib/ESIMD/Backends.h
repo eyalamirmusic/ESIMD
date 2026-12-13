@@ -106,6 +106,35 @@ void log2_neon(const float* a, float* out, int count);
 void sin_neon(const float* a, float* out, int count);
 void cos_neon(const float* a, float* out, int count);
 void tanh_neon(const float* a, float* out, int count);
+#elif defined(__wasm_simd128__)
+// Chosen at build time, not run time: a module with SIMD128 opcodes in it does
+// not validate on an engine without them, so there is nothing to probe for.
+// -msimd128 is a PUBLIC flag of the target, so every includer sees the same
+// declarations the library was built with.
+void swapRedBlue_wasm(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void resizeBilinear_wasm(const std::uint8_t* src,
+                         int srcWidth,
+                         int srcHeight,
+                         std::uint8_t* dst,
+                         int dstWidth,
+                         int dstHeight);
+void warpAffineInverse_wasm(const std::uint8_t* src,
+                            int srcWidth,
+                            int srcHeight,
+                            const float* inverse2x3,
+                            std::uint8_t* dst,
+                            int dstWidth,
+                            int dstHeight);
+int findFirst_wasm(const std::uint8_t* data, int count, const ByteClass& cls);
+int findFirstNot_wasm(const std::uint8_t* data, int count, const ByteClass& cls);
+int countOf_wasm(const std::uint8_t* data, int count, const ByteClass& cls);
+void exp_wasm(const float* a, float* out, int count);
+void exp2_wasm(const float* a, float* out, int count);
+void log_wasm(const float* a, float* out, int count);
+void log2_wasm(const float* a, float* out, int count);
+void sin_wasm(const float* a, float* out, int count);
+void cos_wasm(const float* a, float* out, int count);
+void tanh_wasm(const float* a, float* out, int count);
 #endif
 
 } // namespace esimd::backends

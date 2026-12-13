@@ -147,6 +147,8 @@ const char* baselineName()
     return "sse2";
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return "neon";
+#elif defined(__wasm_simd128__)
+    return "wasm";
 #else
     return "scalar";
 #endif
@@ -158,6 +160,8 @@ ResizeFn baselineResize()
     return &esimd::backends::resizeBilinear_sse2;
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return &esimd::backends::resizeBilinear_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::resizeBilinear_wasm;
 #else
     return &esimd::backends::resizeBilinear_scalar;
 #endif
@@ -169,6 +173,8 @@ SwapFn baselineSwap()
     return &esimd::backends::swapRedBlue_sse2;
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return &esimd::backends::swapRedBlue_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::swapRedBlue_wasm;
 #else
     return &esimd::backends::swapRedBlue_scalar;
 #endif
@@ -180,6 +186,8 @@ WarpFn baselineWarp()
     return &esimd::backends::warpAffineInverse_sse2;
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return &esimd::backends::warpAffineInverse_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::warpAffineInverse_wasm;
 #else
     return &esimd::backends::warpAffineInverse_scalar;
 #endif
@@ -193,6 +201,8 @@ ScanFn baselineFindFirst()
     return &esimd::backends::findFirst_sse2;
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return &esimd::backends::findFirst_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::findFirst_wasm;
 #else
     return &esimd::backends::findFirst_scalar;
 #endif
@@ -448,6 +458,14 @@ EA::Vector<MathRow> mathRows()
                                 &sin_neon,
                                 &cos_neon,
                                 &tanh_neon};
+#elif defined(__wasm_simd128__)
+    const MathFn baselines[] = {&exp_wasm,
+                                &exp2_wasm,
+                                &log_wasm,
+                                &log2_wasm,
+                                &sin_wasm,
+                                &cos_wasm,
+                                &tanh_wasm};
 #else
     const auto& baselines = scalars;
 #endif
