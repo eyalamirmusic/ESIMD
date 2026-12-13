@@ -28,7 +28,13 @@
 // once per ISA into separate translation units, the way Tu/Avx2.cpp already
 // does, rather than paying an indirect call per vector.
 
-#if defined(__AVX512F__)
+// WebAssembly is tested first: Emscripten's SSE/AVX emulation headers define
+// __SSE2__ and __AVX2__ under -msse2 / -mavx2, and SIMD128 is what they lower
+// to anyway.
+#if defined(__wasm_simd128__)
+#include <wasm_simd128.h>
+#define ESIMD_VECTOR_WASM 1
+#elif defined(__AVX512F__)
 #include <immintrin.h>
 #define ESIMD_VECTOR_AVX512 1
 #elif defined(__AVX2__)
@@ -71,7 +77,42 @@ targets an unaligned load of an aligned address costs nothing.
 */
 struct F32
 {
-#if defined(ESIMD_VECTOR_AVX512)
+#if defined(ESIMD_VECTOR_WASM)
+    static constexpr int lanes = 4;
+    using Native = v128_t;
+
+    // The engine maps SIMD128 onto the host's registers: 16 on x86-64, 32 on
+    // arm64. A tile sized for the smaller file spills on neither.
+    static constexpr int registers = 16;
+
+    static F32 zero() { return {wasm_f32x4_const_splat(0.f)}; }
+    static F32 broadcast(float x) { return {wasm_f32x4_splat(x)}; }
+    static F32 load(const float* p) { return {wasm_v128_load(p)}; }
+    static F32 loadBroadcast(const float* p) { return {wasm_v128_load32_splat(p)}; }
+    static void store(float* p, F32 a) { wasm_v128_store(p, a.v); }
+
+    F32 operator+(F32 o) const { return {wasm_f32x4_add(v, o.v)}; }
+    F32 operator-(F32 o) const { return {wasm_f32x4_sub(v, o.v)}; }
+    F32 operator*(F32 o) const { return {wasm_f32x4_mul(v, o.v)}; }
+
+    // pmin(b, a) is `a < b ? a : b`, exactly SSE's minps(a, b), NaN and signed
+    // zero included; f32x4.min would propagate NaN instead.
+    static F32 min(F32 a, F32 b) { return {wasm_f32x4_pmin(b.v, a.v)}; }
+    static F32 max(F32 a, F32 b) { return {wasm_f32x4_pmax(b.v, a.v)}; }
+
+    // Standard SIMD128 has no fused multiply-add (only relaxed SIMD does).
+    F32 fma(F32 a, F32 b) const
+    {
+        return {wasm_f32x4_add(v, wasm_f32x4_mul(a.v, b.v))};
+    }
+
+    float reduceAdd() const
+    {
+        const auto sum = wasm_f32x4_add(v, wasm_i32x4_shuffle(v, v, 2, 3, 2, 3));
+        return wasm_f32x4_extract_lane(sum, 0) + wasm_f32x4_extract_lane(sum, 1);
+    }
+
+#elif defined(ESIMD_VECTOR_AVX512)
     static constexpr int lanes = 16;
     using Native = __m512;
 
@@ -291,7 +332,7 @@ inline constexpr int floatLanes = F32::lanes;
 // its register tile from this: the whole point of holding accumulators across a
 // reduction is lost the moment there are more of them than the register file
 // holds, and a tile that spills is slower than the smaller tile that does not.
-// 32 on NEON and AVX-512, 16 on SSE2 and AVX2.
+// 32 on NEON and AVX-512, 16 on SSE2, AVX2 and WebAssembly.
 inline constexpr int vectorRegisters = F32::registers;
 
 /*

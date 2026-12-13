@@ -12,7 +12,7 @@ It has two halves:
   `subtract`, `multiply`, `multiplyByScalar`, `multiplyAdd`, `lerp`) with two
   reductions (`sumOfSquares`, `peakAbs`). Each call selects the widest backend
   the running CPU has, once, behind a function pointer: SSE2 and AVX2 on x86-64,
-  NEON on arm64, scalar everywhere. The library compiles its own code at full
+  NEON on arm64, SIMD128 on WebAssembly, scalar everywhere. The library compiles its own code at full
   optimization in every configuration, with FMA contraction and fast-math off,
   so a Debug build of your app still runs the kernels at speed and gets the
   same bits as a Release one.
@@ -22,7 +22,7 @@ It has two halves:
   `anyOf('"', '\\') | below(0x20)` is "a quote, a backslash or a control
   character". They are the inner loops of a text parser: run to the end of a
   plain string, skip whitespace, count the newlines before an error position.
-  Same runtime dispatch as the image kernels (SSE2 / AVX2 / NEON / scalar), and
+  Same dispatch as the image kernels (SSE2 / AVX2 / NEON / SIMD128 / scalar), and
   exact on every one of them.
 - **Math functions** (`ESIMD/ESIMD.h`). `exp`, `exp2`, `log`, `log2`, `sin`,
   `cos` and `tanh` over float arrays, with the same runtime dispatch, and
@@ -115,6 +115,7 @@ To work against a local checkout while developing both sides, pass
 | --- | --- | --- |
 | `ESIMD_UNITY_BUILD` | `OFF` | Compile the library as a CMake unity build. The AVX2 translation unit is always excluded from the blob. |
 | `ESIMD_BUILD_TESTS` | `OFF` (`ON` when top-level) | Build the test suite and the benchmark. They fetch NanoTest and ea_data_structures through CPM; the library itself fetches nothing. |
+| `ESIMD_WASM_SIMD` | `ON` (Emscripten only) | Build for WebAssembly SIMD128. The `-msimd128` flag propagates to everything that links `ESIMD`, since a module either has SIMD or does not. `OFF` gives a scalar build for engines without SIMD128. |
 
 ## Determinism
 
@@ -142,6 +143,12 @@ a baseline caller. An Apple universal (`arm64;x86_64`) build has no AVX2 unit,
 because a per-source `-mavx2` cannot be expressed per slice; its x86-64 slice
 runs on the SSE2 baseline.
 
+WebAssembly cannot detect SIMD at runtime: an engine without SIMD128 refuses to
+load a module that contains it. So on WebAssembly the backend is chosen when you
+build, by `ESIMD_WASM_SIMD`, and uses standard SIMD128 only, never relaxed
+SIMD, whose results vary between engines. Either way the results are the same
+bits as on every other platform.
+
 ## Layout
 
 ```
@@ -151,7 +158,8 @@ Lib/ESIMD/
   Ops.h         Buffer-level helpers over it
   Vector.h      The register-level vector type
   Backends.h    Per-backend entry points (internal; the tests and bench use it)
-  Backend/      Scalar, SSE2, AVX2 and NEON lane types (U8, U32, F4, F32, I32)
+  Backend/      Scalar, SSE2, AVX2, NEON and WebAssembly SIMD128 lane types
+                (U8, U32, F4, F32, I32)
   Kernels/      The image kernels, the byte scans and the math functions,
                 written once over a backend
   Dispatch/     CPU feature detection and the runtime selection
@@ -170,8 +178,18 @@ ctest --test-dir build --output-on-failure
 ./build/Tests/ESIMDBench
 ```
 
-CI builds and tests macOS (universal and arm64), Linux (GCC and Clang) and
-Windows (x64 and ARM64, MSVC and clang-cl), each through ccache, and builds
+For WebAssembly, with an activated [emsdk](https://emscripten.org/docs/getting_started/downloads.html):
+
+```bash
+emcmake cmake -G Ninja -B build-wasm -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-wasm
+ctest --test-dir build-wasm --output-on-failure   # runs the tests in node
+node build-wasm/Tests/ESIMDBench.js
+```
+
+CI builds and tests macOS (universal and arm64), Linux (GCC and Clang),
+Windows (x64 and ARM64, MSVC and clang-cl) and WebAssembly (Emscripten, with
+and without SIMD128, tested in node), each through ccache, and builds
 the benchmark without running it. It also builds for the iOS simulator and for
 Android (arm64-v8a), where the tests compile and nothing runs.
 

@@ -1,0 +1,169 @@
+#pragma once
+
+#include "../Common.h"
+
+#if defined(__wasm_simd128__)
+
+#include <wasm_simd128.h>
+
+// WebAssembly SIMD128 backend (128-bit). A wasm module cannot probe for SIMD at
+// runtime -- one with SIMD opcodes fails validation on an engine without them
+// -- so this is the baseline of a build compiled with -msimd128 and is never
+// dispatched to. Standard SIMD128 only: the relaxed-SIMD operations are
+// implementation-defined and would break bit-exactness.
+namespace esimd::backend
+{
+
+struct Wasm
+{
+    // Sixteen byte lanes (128-bit). Comparisons yield all-ones / all-zeros.
+    struct U8
+    {
+        U8 operator&(U8 o) const { return {wasm_v128_and(v, o.v)}; }
+        U8 operator|(U8 o) const { return {wasm_v128_or(v, o.v)}; }
+        U8 operator~() const { return {wasm_v128_not(v)}; }
+
+        U8 equals(U8 o) const { return {wasm_i8x16_eq(v, o.v)}; }
+
+        // Unsigned this < o.
+        U8 lessThan(U8 o) const { return {wasm_u8x16_lt(v, o.v)}; }
+
+        static U8 broadcast(std::uint8_t x) { return {wasm_u8x16_splat(x)}; }
+        static U8 load(const std::uint8_t* p) { return {wasm_v128_load(p)}; }
+
+        // One bit per lane, set where the lane is all-ones. The lanes must be
+        // comparison results (all-ones or all-zeros).
+        std::uint32_t bitmask() const
+        {
+            return static_cast<std::uint32_t>(wasm_i8x16_bitmask(v));
+        }
+
+        v128_t v;
+        static constexpr int lanes = 16;
+    };
+
+    // Four unsigned 32-bit lanes (128-bit).
+    struct U32
+    {
+        U32 operator&(U32 o) const { return {wasm_v128_and(v, o.v)}; }
+        U32 operator|(U32 o) const { return {wasm_v128_or(v, o.v)}; }
+
+        template <int N>
+        U32 shl() const
+        {
+            return {wasm_i32x4_shl(v, N)};
+        }
+
+        template <int N>
+        U32 shr() const
+        {
+            return {wasm_u32x4_shr(v, N)};
+        }
+
+        static U32 broadcast(std::uint32_t x) { return {wasm_u32x4_splat(x)}; }
+        static U32 load(const std::uint8_t* p) { return {wasm_v128_load(p)}; }
+        static void store(std::uint8_t* p, U32 a) { wasm_v128_store(p, a.v); }
+
+        v128_t v;
+        static constexpr int lanes = 4;
+    };
+
+    // The four channels of one RGBA pixel held as floats (128-bit).
+    struct F4
+    {
+        F4 operator+(F4 o) const { return {wasm_f32x4_add(v, o.v)}; }
+        F4 operator*(F4 o) const { return {wasm_f32x4_mul(v, o.v)}; }
+
+        static F4 broadcast(float x) { return {wasm_f32x4_splat(x)}; }
+
+        // Load four packed bytes (one RGBA pixel) and widen to four floats.
+        static F4 loadPixel(const std::uint8_t* p)
+        {
+            const auto bytes = wasm_v128_load32_zero(p);
+            const auto words = wasm_u16x8_extend_low_u8x16(bytes);
+            return {wasm_f32x4_convert_u32x4(wasm_u32x4_extend_low_u16x8(words))};
+        }
+
+        // Round each (non-negative) lane with floor(v + 0.5) -- equal to lround
+        // here -- saturate to [0, 255], and store the four bytes. The narrowing
+        // pair is SSE2's packs/packus: signed to 16 bits, then to unsigned 8.
+        static void storePixel(std::uint8_t* out, F4 a)
+        {
+            const auto rounded = wasm_i32x4_trunc_sat_f32x4(
+                wasm_f32x4_add(a.v, wasm_f32x4_splat(0.5f)));
+            const auto words = wasm_i16x8_narrow_i32x4(rounded, rounded);
+            const auto bytes = wasm_u8x16_narrow_i16x8(words, words);
+            wasm_v128_store32_lane(out, bytes, 0);
+        }
+
+        v128_t v;
+    };
+
+    // Four signed 32-bit lanes (128-bit), the integer companion of F32.
+    struct I32
+    {
+        I32 operator+(I32 o) const { return {wasm_i32x4_add(v, o.v)}; }
+        I32 operator-(I32 o) const { return {wasm_i32x4_sub(v, o.v)}; }
+        I32 operator&(I32 o) const { return {wasm_v128_and(v, o.v)}; }
+        I32 operator|(I32 o) const { return {wasm_v128_or(v, o.v)}; }
+        I32 operator^(I32 o) const { return {wasm_v128_xor(v, o.v)}; }
+
+        template <int N>
+        I32 shl() const
+        {
+            return {wasm_i32x4_shl(v, N)};
+        }
+
+        template <int N>
+        I32 shr() const
+        {
+            return {wasm_i32x4_shr(v, N)};
+        }
+
+        static I32 broadcast(std::int32_t x) { return {wasm_i32x4_splat(x)}; }
+
+        v128_t v;
+        static constexpr int lanes = 4;
+    };
+
+    // Four float lanes (128-bit). Comparisons are ordered and yield I32 masks.
+    // truncate saturates (and gives 0 for NaN) where cvttps gives INT32_MIN,
+    // which is why the kernels only convert values already known to be in
+    // range. There is deliberately no min/max: wasm's f32x4.min/max propagate
+    // NaN where SSE's return the second operand, and pmin/pmax are SSE's rule
+    // but not NEON's.
+    struct F32
+    {
+        F32 operator+(F32 o) const { return {wasm_f32x4_add(v, o.v)}; }
+        F32 operator-(F32 o) const { return {wasm_f32x4_sub(v, o.v)}; }
+        F32 operator*(F32 o) const { return {wasm_f32x4_mul(v, o.v)}; }
+        F32 operator/(F32 o) const { return {wasm_f32x4_div(v, o.v)}; }
+
+        I32 lessThan(F32 o) const { return {wasm_f32x4_lt(v, o.v)}; }
+        I32 lessEqual(F32 o) const { return {wasm_f32x4_le(v, o.v)}; }
+        I32 equals(F32 o) const { return {wasm_f32x4_eq(v, o.v)}; }
+        I32 isNaN() const { return {wasm_f32x4_ne(v, v)}; }
+
+        I32 bits() const { return {v}; }
+        I32 truncate() const { return {wasm_i32x4_trunc_sat_f32x4(v)}; }
+
+        static F32 fromBits(I32 a) { return {a.v}; }
+        static F32 fromInt(I32 a) { return {wasm_f32x4_convert_i32x4(a.v)}; }
+
+        static F32 select(I32 mask, F32 ifTrue, F32 ifFalse)
+        {
+            return {wasm_v128_bitselect(ifTrue.v, ifFalse.v, mask.v)};
+        }
+
+        static F32 broadcast(float x) { return {wasm_f32x4_splat(x)}; }
+        static F32 load(const float* p) { return {wasm_v128_load(p)}; }
+        static void store(float* p, F32 a) { wasm_v128_store(p, a.v); }
+
+        v128_t v;
+        static constexpr int lanes = 4;
+    };
+};
+
+} // namespace esimd::backend
+
+#endif

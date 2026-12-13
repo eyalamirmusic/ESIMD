@@ -2,7 +2,8 @@
 #include "../ESIMD.h"
 
 // Public entry points of the dispatched kernels. Each resolves the best available backend
-// once (CPUID on x86-64, fixed on every other architecture) and calls it through
+// once (CPUID on x86-64, fixed on every other architecture, and fixed at build
+// time by -msimd128 on WebAssembly) and calls it through
 // a function pointer -- a deliberate, non-inlinable boundary between baseline and
 // AVX2 code. (The float-array primitives live in Tu/ArrayOps.cpp; being
 // memory-bound and auto-vectorized, they need no runtime dispatch.)
@@ -23,6 +24,8 @@ SwapFn pickSwapRedBlue() noexcept
     return &backends::swapRedBlue_sse2;
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return &backends::swapRedBlue_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::swapRedBlue_wasm;
 #else
     return &backends::swapRedBlue_scalar;
 #endif
@@ -39,6 +42,8 @@ ResizeFn pickResizeBilinear() noexcept
     return &backends::resizeBilinear_sse2;
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return &backends::resizeBilinear_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::resizeBilinear_wasm;
 #else
     return &backends::resizeBilinear_scalar;
 #endif
@@ -54,6 +59,8 @@ WarpFn pickWarpAffineInverse() noexcept
     return &backends::warpAffineInverse_sse2;
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return &backends::warpAffineInverse_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::warpAffineInverse_wasm;
 #else
     return &backends::warpAffineInverse_scalar;
 #endif
@@ -86,6 +93,10 @@ ScanBackend pickScanBackend() noexcept
     return {&backends::findFirst_neon,
             &backends::findFirstNot_neon,
             &backends::countOf_neon};
+#elif defined(__wasm_simd128__)
+    return {&backends::findFirst_wasm,
+            &backends::findFirstNot_wasm,
+            &backends::countOf_wasm};
 #else
     return {&backends::findFirst_scalar,
             &backends::findFirstNot_scalar,
@@ -143,6 +154,14 @@ MathBackend pickMathBackend() noexcept
             &backends::sin_neon,
             &backends::cos_neon,
             &backends::tanh_neon};
+#elif defined(__wasm_simd128__)
+    return {&backends::exp_wasm,
+            &backends::exp2_wasm,
+            &backends::log_wasm,
+            &backends::log2_wasm,
+            &backends::sin_wasm,
+            &backends::cos_wasm,
+            &backends::tanh_wasm};
 #else
     return {&backends::exp_scalar,
             &backends::exp2_scalar,

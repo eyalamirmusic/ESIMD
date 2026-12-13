@@ -6,7 +6,8 @@
 #include "../Kernels/WarpAffine.h"
 
 // The per-architecture baseline backend, reached without a special compile
-// flag: SSE2 on x86-64 (guaranteed by the ABI), NEON on AArch64 (mandatory).
+// flag: SSE2 on x86-64 (guaranteed by the ABI), NEON on AArch64 (mandatory),
+// SIMD128 on WebAssembly when the whole build is compiled with -msimd128.
 // Arch-guarded so a wrong-architecture slice of a multi-arch build is a no-op.
 
 #if defined(__x86_64__) || defined(_M_X64)
@@ -179,6 +180,93 @@ void cos_neon(const float* a, float* out, int count)
 void tanh_neon(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Tanh, backend::Neon>(a, out, count);
+}
+
+} // namespace esimd::backends
+
+#elif defined(__wasm_simd128__)
+
+#include "../Backend/Wasm.h"
+
+namespace esimd::backends
+{
+
+void swapRedBlue_wasm(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
+{
+    kernels::swapRedBlueImpl<backend::Wasm>(in, out, pixelCount);
+}
+
+void resizeBilinear_wasm(const std::uint8_t* src,
+                         int srcWidth,
+                         int srcHeight,
+                         std::uint8_t* dst,
+                         int dstWidth,
+                         int dstHeight)
+{
+    kernels::resizeBilinearImpl<backend::Wasm>(
+        src, srcWidth, srcHeight, dst, dstWidth, dstHeight);
+}
+
+void warpAffineInverse_wasm(const std::uint8_t* src,
+                            int srcWidth,
+                            int srcHeight,
+                            const float* inverse2x3,
+                            std::uint8_t* dst,
+                            int dstWidth,
+                            int dstHeight)
+{
+    kernels::warpAffineInverseImpl<backend::Wasm>(
+        src, srcWidth, srcHeight, inverse2x3, dst, dstWidth, dstHeight);
+}
+
+int findFirst_wasm(const std::uint8_t* data, int count, const ByteClass& cls)
+{
+    return kernels::findFirstImpl<backend::Wasm, false>(data, count, cls);
+}
+
+int findFirstNot_wasm(const std::uint8_t* data, int count, const ByteClass& cls)
+{
+    return kernels::findFirstImpl<backend::Wasm, true>(data, count, cls);
+}
+
+int countOf_wasm(const std::uint8_t* data, int count, const ByteClass& cls)
+{
+    return kernels::countOfImpl<backend::Wasm>(data, count, cls);
+}
+
+void exp_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Exp, backend::Wasm>(a, out, count);
+}
+
+void exp2_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Exp2, backend::Wasm>(a, out, count);
+}
+
+void log_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log, backend::Wasm>(a, out, count);
+}
+
+void log2_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log2, backend::Wasm>(a, out, count);
+}
+
+void sin_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Sin, backend::Wasm>(a, out, count);
+}
+
+void cos_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Cos, backend::Wasm>(a, out, count);
+}
+
+void tanh_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tanh, backend::Wasm>(a, out, count);
 }
 
 } // namespace esimd::backends

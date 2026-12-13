@@ -133,6 +133,59 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure -j 4
 
+  # WebAssembly, built with Emscripten and tested in emsdk's node, which emcmake
+  # names as the CMAKE_CROSSCOMPILING_EMULATOR ctest runs the suite through.
+  # SIMD128 is chosen at build time (a module with SIMD opcodes does not load
+  # on an engine without them), so the scalar fallback is a lane of its own.
+  build-wasm:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: WebAssembly SIMD128
+            cache-key: wasm-simd128
+            cmake-flags: ''
+          - name: WebAssembly Scalar
+            cache-key: wasm-scalar
+            cmake-flags: '-DESIMD_WASM_SIMD=OFF'
+
+    runs-on: ubuntu-latest
+    env:
+      EMSDK_VERSION: 7.0.5
+      CCACHE_DEPEND: '1'
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up the compiler cache
+        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+        with:
+          key: ${{ matrix.cache-key }}
+          max-size: 500M
+          evict-old-files: job
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Set up Emscripten
+        uses: emscripten-core/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+          actions-cache-folder: emsdk-cache
+
+      - name: Configure
+        run: >
+          emcmake cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Debug
+          -DESIMD_UNITY_BUILD=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          ${{ matrix.cmake-flags }}
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
   # Build only: the tests are compiled for the simulator and nothing runs them.
   build-ios:
     name: iOS Simulator
