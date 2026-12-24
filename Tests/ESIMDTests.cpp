@@ -1368,3 +1368,140 @@ auto tVectorMatchesScalarLoop = test("ESIMD/vectorMatchesScalarLoop") = []
     for (int i = 1; i < F32::lanes; ++i)
         check(staged[i] == 0.f);
 };
+
+auto tDoubleVectorMatchesScalarLoop =
+    test("ESIMD/doubleVectorMatchesScalarLoop") = []
+{
+    using esimd::F64;
+    constexpr int count = 16;
+    static_assert(count % F64::lanes == 0);
+    static_assert(esimd::doubleLanes == F64::lanes);
+    static_assert(F64::lanes * 2 == esimd::F32::lanes);
+    static_assert(F64::registers == esimd::F32::registers);
+
+    double a[count], b[count], c[count];
+    for (int i = 0; i < count; ++i)
+    {
+        a[i] = static_cast<double>(i % 7) - 3.0;
+        b[i] = static_cast<double>(i % 5) - 2.0;
+        c[i] = static_cast<double>(i);
+    }
+
+    double sum[count], difference[count], product[count], fused[count];
+    double low[count], high[count], addedInPlace[count], scaledInPlace[count];
+    auto total = 0.0;
+    for (int i = 0; i < count; i += F64::lanes)
+    {
+        const auto x = F64::load(a + i);
+        const auto y = F64::load(b + i);
+        const auto z = F64::load(c + i);
+        F64::store(sum + i, x + y);
+        F64::store(difference + i, x - y);
+        F64::store(product + i, x * y);
+        F64::store(fused + i, z.fma(x, y));
+        F64::store(low + i, F64::min(x, y));
+        F64::store(high + i, F64::max(x, y));
+
+        auto added = z;
+        added += x;
+        F64::store(addedInPlace + i, added);
+
+        auto scaled = z;
+        scaled *= y;
+        F64::store(scaledInPlace + i, scaled);
+
+        total += (x - y).reduceAdd();
+    }
+
+    auto expectedTotal = 0.0;
+    for (int i = 0; i < count; ++i)
+    {
+        check(sum[i] == a[i] + b[i]);
+        check(difference[i] == a[i] - b[i]);
+        check(product[i] == a[i] * b[i]);
+        check(fused[i] == c[i] + a[i] * b[i]);
+        check(low[i] == std::min(a[i], b[i]));
+        check(high[i] == std::max(a[i], b[i]));
+        check(addedInPlace[i] == c[i] + a[i]);
+        check(scaledInPlace[i] == c[i] * b[i]);
+        expectedTotal += a[i] - b[i];
+    }
+    check(total == expectedTotal);
+
+    const auto three = 3.0;
+    double splat[F64::lanes];
+    F64::store(splat, F64::loadBroadcast(&three) + F64::zero());
+    for (auto x: splat)
+        check(x == 3.0);
+
+    F64::store(splat, F64::broadcast(three));
+    for (auto x: splat)
+        check(x == 3.0);
+
+    for (int filled = 0; filled <= F64::lanes; ++filled)
+    {
+        double loaded[F64::lanes];
+        F64::store(loaded, esimd::loadPartial(c + 1, filled));
+
+        double stored[F64::lanes];
+        F64::store(stored, F64::broadcast(-1.0));
+        esimd::storePartial(stored, F64::load(c + 1), filled);
+
+        for (int i = 0; i < F64::lanes; ++i)
+        {
+            check(loaded[i] == (i < filled ? c[i + 1] : 0.0));
+            check(stored[i] == (i < filled ? c[i + 1] : -1.0));
+        }
+    }
+};
+
+// Exact in a double's 53 bits of mantissa and not in a float's 24, so an
+// operation that rounds to float anywhere changes the answer.
+auto tDoubleVectorKeepsDoublePrecision =
+    test("ESIMD/doubleVectorKeepsDoublePrecision") = []
+{
+    using esimd::F64;
+    constexpr auto tiny = 1.0 / (1 << 26);
+    constexpr auto fine = 1.0 + tiny;
+    constexpr auto finer = 1.0 + 2.0 * tiny;
+    static_assert(static_cast<float>(fine) == 1.f);
+    static_assert(static_cast<float>(finer) == 1.f);
+
+    const auto holds = [](F64 vector, double expected)
+    {
+        double lanes[F64::lanes];
+        F64::store(lanes, vector);
+        for (auto lane: lanes)
+            check(lane == expected);
+    };
+
+    double source[F64::lanes];
+    std::fill(std::begin(source), std::end(source), fine);
+
+    const auto x = F64::load(source);
+    const auto y = F64::broadcast(finer);
+    const auto one = F64::broadcast(1.0);
+
+    holds(x, fine);
+    holds(y, finer);
+    holds(F64::loadBroadcast(&fine), fine);
+    holds(esimd::loadPartial(source, F64::lanes), fine);
+
+    holds(x + y, 2.0 + 3.0 * tiny);
+    holds(y - x, tiny);
+    holds(x * one, fine);
+    holds(F64::min(x, y), fine);
+    holds(F64::max(x, y), finer);
+
+    constexpr auto narrow = 1.0 + 1.0 / (1 << 20);
+    const auto n = F64::broadcast(narrow);
+    holds(n * n, narrow * narrow);
+    holds(one.fma(n, n), 1.0 + narrow * narrow);
+
+    check(x.reduceAdd() == F64::lanes * fine);
+
+    double stored[F64::lanes];
+    esimd::storePartial(stored, x, F64::lanes);
+    for (auto lane: stored)
+        check(lane == fine);
+};
