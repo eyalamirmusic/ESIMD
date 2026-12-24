@@ -52,6 +52,64 @@ jobs:
             msvc-arch: arm64
             cmake-flags: '-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl'
 
+          # Vector.h takes its width from the flags of the file including it, so
+          # its AVX2 and AVX-512 sections need the tests themselves compiled
+          # with those flags. They bring FMA, and GCC and Clang would then fuse
+          # the tests' scalar reference loops, hence -ffp-contract=off. Setting
+          # CMAKE_CXX_FLAGS drops CMake's MSVC defaults, hence /EHsc. The cache
+          # keys start with the ISA because the ccache action restores by
+          # prefix: linux-gcc would also match linux-gcc-avx2.
+          - name: Linux GCC AVX2
+            os: ubuntu-latest
+            cache-key: avx2-linux-gcc
+            cmake-flags: >-
+              -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+              "-DCMAKE_CXX_FLAGS=-mavx2 -mfma -ffp-contract=off"
+          - name: Linux Clang AVX2
+            os: ubuntu-latest
+            cache-key: avx2-linux-clang
+            cmake-flags: >-
+              -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+              "-DCMAKE_CXX_FLAGS=-mavx2 -mfma -ffp-contract=off"
+          - name: Windows MSVC AVX2
+            os: windows-latest
+            cache-key: avx2-windows-msvc-x64
+            msvc-arch: x64
+            cmake-flags: '"-DCMAKE_CXX_FLAGS=/EHsc /arch:AVX2"'
+
+          # A runner may have no AVX-512, so these run under Intel SDE. Naming
+          # the system makes CMake treat the build as a cross-compile: NanoTest
+          # then does not run the tests to list them, and ctest runs the whole
+          # executable through the emulator, as in the WebAssembly lanes. The
+          # processor has to be named too, or the library has no AVX2 unit.
+          - name: Linux GCC AVX-512
+            os: ubuntu-latest
+            cache-key: avx512-linux-gcc
+            sde: true
+            cmake-flags: >-
+              -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+              "-DCMAKE_CXX_FLAGS=-march=x86-64-v4 -ffp-contract=off"
+              -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=x86_64
+              "-DCMAKE_CROSSCOMPILING_EMULATOR=$SDE_PATH/sde64;-skx;--"
+          - name: Linux Clang AVX-512
+            os: ubuntu-latest
+            cache-key: avx512-linux-clang
+            sde: true
+            cmake-flags: >-
+              -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+              "-DCMAKE_CXX_FLAGS=-march=x86-64-v4 -ffp-contract=off"
+              -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=x86_64
+              "-DCMAKE_CROSSCOMPILING_EMULATOR=$SDE_PATH/sde64;-skx;--"
+          - name: Windows MSVC AVX-512
+            os: windows-latest
+            cache-key: avx512-windows-msvc-x64
+            msvc-arch: x64
+            sde: true
+            cmake-flags: >-
+              "-DCMAKE_CXX_FLAGS=/EHsc /arch:AVX512"
+              -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=AMD64
+              "-DCMAKE_CROSSCOMPILING_EMULATOR=$env:SDE_PATH/sde.exe;-skx;--"
+
     runs-on: ${{ matrix.os }}
 
     # CCACHE_DEPEND: ccache hashes the source and the include files the
@@ -115,6 +173,18 @@ jobs:
           & (Join-Path $llvm 'clang-cl.exe') --version
           Add-Content $env:GITHUB_PATH $llvm
 
+      - name: Set up Intel SDE
+        if: matrix.sde
+        uses: petarpetrovt/setup-sde@88f87005bd9adf38850e3393f7cd7484f88c1859 # v7.0
+        with:
+          sdeVersion: 10.17.0
+          environmentVariableName: SDE_PATH
+
+      # SDE attaches to the test process, which Ubuntu's Yama setting forbids.
+      - name: Allow SDE to attach
+        if: matrix.sde && runner.os == 'Linux'
+        run: echo 0 | sudo tee /proc/sys/kernel/yama/ptrace_scope
+
       # Debug on purpose: the library forces its own optimization level in every
       # configuration, and this is the configuration where that has to hold.
       # Windows embeds debug info in each object (/Z7): the default /Zi writes
@@ -131,7 +201,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure -j 4
+        run: ctest --test-dir build --output-on-failure -j 4 ${{ matrix.sde && '-V' || '' }}
 
   # WebAssembly, built with Emscripten and tested in emsdk's node, which emcmake
   # names as the CMAKE_CROSSCOMPILING_EMULATOR ctest runs the suite through.

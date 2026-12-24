@@ -19,7 +19,7 @@ build-system and implementation detail; that goes here.
 Everything is in `namespace esimd`. The target is `ESIMD`, the include root is
 `Lib/`, and the public headers are `<ESIMD/ESIMD.h>` (the array-at-a-time
 kernels), `<ESIMD/Ops.h>` (buffer-level helpers over them) and
-`<ESIMD/Vector.h>` (the register-level vector type). `<ESIMD/Backends.h>` is
+`<ESIMD/Vector.h>` (the register-level vector types). `<ESIMD/Backends.h>` is
 internal: the per-backend entry points the dispatcher, the tests and the
 benchmark call directly.
 
@@ -66,7 +66,17 @@ arm64, Linux GCC and Clang, and Windows x64 and ARM64 on MSVC and clang-cl.
 Every one of those lanes compiles through ccache in depend mode
 (`CCACHE_DEPEND=1`), and the Windows lanes embed debug info in each object
 (`/Z7`), since the shared PDB of `/Zi` is something no per-object cache can
-restore. The benchmark is built there but never run on CI. Two WebAssembly
+restore. The benchmark is built there but never run on CI. Those lanes compile
+the tests at the baseline ISA, so six more (Linux GCC, Linux Clang and Windows
+MSVC, each with AVX2 and with AVX-512) set `CMAKE_CXX_FLAGS` for every
+translation unit, which is what exercises the AVX2 and AVX-512 sections of
+`Vector.h`. The Linux ones add `-ffp-contract=off`, since the test target does
+not get the library's. The AVX2 lanes run natively; the AVX-512 lanes run under
+Intel SDE, because a runner may lack AVX-512. They set `CMAKE_SYSTEM_NAME` so
+that CMake cross-compiles and ctest goes through SDE as the
+`CMAKE_CROSSCOMPILING_EMULATOR`, with one `ESIMDTests` entry as on WebAssembly,
+and `CMAKE_SYSTEM_PROCESSOR`, without which the library would have no
+`Avx2.cpp`. Two WebAssembly
 lanes (Emscripten pinned by `EMSDK_VERSION` through
 `emscripten-core/setup-emsdk`, ccache in depend mode too) build with
 `emcmake` and run the tests in emsdk's node, one with SIMD128 and one with
@@ -118,7 +128,9 @@ Two halves with opposite compilation rules, and the distinction is the point:
   registers across a reduction and may want FMA contraction; it turns that on
   for its own target without touching the array half's guarantee. The width
   is whatever the including translation unit is compiled for; nothing in it is
-  runtime-dispatched.
+  runtime-dispatched. It holds two types with the same members: `F32` (4 lanes
+  on SSE2, NEON, SIMD128 and scalar, 8 on AVX2, 16 on AVX-512) and `F64` (half
+  as many doubles: 2, 4 and 8). They are not the backends' lane types below.
 
 The array half, bottom up:
 
@@ -224,9 +236,11 @@ hashes.
 against the scalar oracle at pixel counts chosen to straddle every lane width —
 zero, sub-lane, exact multiples and odd remainders — and the dispatched entry
 points against the oracle again. An AVX2 case self-skips on a CPU without it.
-`ESIMD/vectorMatchesScalarLoop` exercises `Vector.h` at the test target's
-own width, with exact small-integer values so a fused and an unfused
-multiply-add agree. Under Emscripten the tests and the benchmark link with
+`ESIMD/vectorMatchesScalarLoop` and `ESIMD/doubleVectorMatchesScalarLoop`
+exercise `Vector.h` at the test target's own width, with exact small-integer
+values so a fused and an unfused multiply-add agree;
+`ESIMD/doubleVectorKeepsDoublePrecision` fails if `F64` rounds to float.
+Under Emscripten the tests and the benchmark link with
 `-sALLOW_MEMORY_GROWTH=1`.
 `Tests/ESIMDBench.cpp` times the scalar reference against the active backend
 and disables auto-vectorization on its reference loops so the comparison shows

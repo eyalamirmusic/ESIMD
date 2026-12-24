@@ -27,10 +27,12 @@ It has two halves:
 - **Math functions** (`ESIMD/ESIMD.h`). `exp`, `exp2`, `log`, `log2`, `sin`,
   `cos` and `tanh` over float arrays, with the same runtime dispatch, and
   bit-identical on every backend and architecture (see below).
-- **A register-level vector type** (`ESIMD/Vector.h`). `esimd::F32` and friends
-  wrap one register of whatever width the translation unit is compiled for.
-  It is header-only on purpose: it compiles at *your* settings, so a kernel
-  that wants FMA contraction turns it on for its own target.
+- **Register-level vector types** (`ESIMD/Vector.h`). `esimd::F32` (floats) and
+  `esimd::F64` (doubles) wrap one register of whatever width the translation
+  unit is compiled for: 4 floats or 2 doubles on SSE2, NEON, SIMD128 and
+  scalar, 8 or 4 on AVX2, 16 or 8 on AVX-512. They are header-only on purpose:
+  they compile at *your* settings, so a kernel that wants FMA contraction turns
+  it on for its own target.
 
 `ESIMD/Ops.h` adds buffer-level conveniences over the array primitives for
 anything with `data()` and `size()` — `std::vector`, `std::span`, a fixed array —
@@ -156,7 +158,7 @@ Lib/ESIMD/
   ESIMD.h       The public array-at-a-time API
   ByteClass.h   The byte-set descriptor the scans take
   Ops.h         Buffer-level helpers over it
-  Vector.h      The register-level vector type
+  Vector.h      The register-level vector types (F32, F64)
   Backends.h    Per-backend entry points (internal; the tests and bench use it)
   Backend/      Scalar, SSE2, AVX2, NEON and WebAssembly SIMD128 lane types
                 (U8, U32, F4, F32, I32)
@@ -190,7 +192,9 @@ node build-wasm/Tests/ESIMDBench.js
 CI builds and tests macOS (universal and arm64), Linux (GCC and Clang),
 Windows (x64 and ARM64, MSVC and clang-cl) and WebAssembly (Emscripten, with
 and without SIMD128, tested in node), each through ccache, and builds
-the benchmark without running it. It also builds for the iOS simulator and for
+the benchmark without running it. On Linux x86-64 and Windows x64 it also
+compiles everything with AVX2 and with AVX-512 enabled (GCC, Clang and MSVC) and
+runs the tests, the AVX-512 ones under Intel SDE. It also builds for the iOS simulator and for
 Android (arm64-v8a), where the tests compile and nothing runs.
 
 ## License

@@ -1,6 +1,6 @@
 #pragma once
 
-// ESIMD: the register-level float vector.
+// ESIMD: the register-level float and double vectors.
 //
 // This is the OTHER half of the module, and it is worth being explicit about
 // why there are two.
@@ -324,9 +324,248 @@ struct F32
     Native v;
 };
 
+// F32's double-precision counterpart: the same register, half the lanes, and on
+// every backend the same choice of fused multiply-add, min/max and sum order.
+struct F64
+{
+#if defined(ESIMD_VECTOR_WASM)
+    static constexpr int lanes = 2;
+    using Native = v128_t;
+
+    static constexpr int registers = 16;
+
+    static F64 zero() { return {wasm_f64x2_const_splat(0.0)}; }
+    static F64 broadcast(double x) { return {wasm_f64x2_splat(x)}; }
+    static F64 load(const double* p) { return {wasm_v128_load(p)}; }
+    static F64 loadBroadcast(const double* p) { return {wasm_v128_load64_splat(p)}; }
+    static void store(double* p, F64 a) { wasm_v128_store(p, a.v); }
+
+    F64 operator+(F64 o) const { return {wasm_f64x2_add(v, o.v)}; }
+    F64 operator-(F64 o) const { return {wasm_f64x2_sub(v, o.v)}; }
+    F64 operator*(F64 o) const { return {wasm_f64x2_mul(v, o.v)}; }
+
+    static F64 min(F64 a, F64 b) { return {wasm_f64x2_pmin(b.v, a.v)}; }
+    static F64 max(F64 a, F64 b) { return {wasm_f64x2_pmax(b.v, a.v)}; }
+
+    F64 fma(F64 a, F64 b) const
+    {
+        return {wasm_f64x2_add(v, wasm_f64x2_mul(a.v, b.v))};
+    }
+
+    double reduceAdd() const
+    {
+        return wasm_f64x2_extract_lane(v, 0) + wasm_f64x2_extract_lane(v, 1);
+    }
+
+#elif defined(ESIMD_VECTOR_AVX512)
+    static constexpr int lanes = 8;
+    using Native = __m512d;
+
+    static constexpr int registers = 32;
+
+    static F64 zero() { return {_mm512_setzero_pd()}; }
+    static F64 broadcast(double x) { return {_mm512_set1_pd(x)}; }
+    static F64 load(const double* p) { return {_mm512_loadu_pd(p)}; }
+    static F64 loadBroadcast(const double* p) { return {_mm512_set1_pd(*p)}; }
+    static void store(double* p, F64 a) { _mm512_storeu_pd(p, a.v); }
+
+    F64 operator+(F64 o) const { return {_mm512_add_pd(v, o.v)}; }
+    F64 operator-(F64 o) const { return {_mm512_sub_pd(v, o.v)}; }
+    F64 operator*(F64 o) const { return {_mm512_mul_pd(v, o.v)}; }
+
+    static F64 min(F64 a, F64 b) { return {_mm512_min_pd(a.v, b.v)}; }
+    static F64 max(F64 a, F64 b) { return {_mm512_max_pd(a.v, b.v)}; }
+
+    F64 fma(F64 a, F64 b) const { return {_mm512_fmadd_pd(a.v, b.v, v)}; }
+
+    double reduceAdd() const { return _mm512_reduce_add_pd(v); }
+
+#elif defined(ESIMD_VECTOR_AVX2)
+    static constexpr int lanes = 4;
+    using Native = __m256d;
+
+    static constexpr int registers = 16;
+
+    static F64 zero() { return {_mm256_setzero_pd()}; }
+    static F64 broadcast(double x) { return {_mm256_set1_pd(x)}; }
+    static F64 load(const double* p) { return {_mm256_loadu_pd(p)}; }
+    static F64 loadBroadcast(const double* p) { return {_mm256_broadcast_sd(p)}; }
+    static void store(double* p, F64 a) { _mm256_storeu_pd(p, a.v); }
+
+    F64 operator+(F64 o) const { return {_mm256_add_pd(v, o.v)}; }
+    F64 operator-(F64 o) const { return {_mm256_sub_pd(v, o.v)}; }
+    F64 operator*(F64 o) const { return {_mm256_mul_pd(v, o.v)}; }
+
+    static F64 min(F64 a, F64 b) { return {_mm256_min_pd(a.v, b.v)}; }
+    static F64 max(F64 a, F64 b) { return {_mm256_max_pd(a.v, b.v)}; }
+
+    F64 fma(F64 a, F64 b) const
+    {
+#if defined(__FMA__) || defined(_MSC_VER)
+        return {_mm256_fmadd_pd(a.v, b.v, v)};
+#else
+        return {_mm256_add_pd(v, _mm256_mul_pd(a.v, b.v))};
+#endif
+    }
+
+    double reduceAdd() const
+    {
+        const auto low = _mm256_castpd256_pd128(v);
+        const auto high = _mm256_extractf128_pd(v, 1);
+        auto sum = _mm_add_pd(low, high);
+        sum = _mm_add_sd(sum, _mm_unpackhi_pd(sum, sum));
+        return _mm_cvtsd_f64(sum);
+    }
+
+#elif defined(ESIMD_VECTOR_SSE2)
+    static constexpr int lanes = 2;
+    using Native = __m128d;
+
+    static constexpr int registers = 16;
+
+    static F64 zero() { return {_mm_setzero_pd()}; }
+    static F64 broadcast(double x) { return {_mm_set1_pd(x)}; }
+    static F64 load(const double* p) { return {_mm_loadu_pd(p)}; }
+    static F64 loadBroadcast(const double* p) { return {_mm_load1_pd(p)}; }
+    static void store(double* p, F64 a) { _mm_storeu_pd(p, a.v); }
+
+    F64 operator+(F64 o) const { return {_mm_add_pd(v, o.v)}; }
+    F64 operator-(F64 o) const { return {_mm_sub_pd(v, o.v)}; }
+    F64 operator*(F64 o) const { return {_mm_mul_pd(v, o.v)}; }
+
+    static F64 min(F64 a, F64 b) { return {_mm_min_pd(a.v, b.v)}; }
+    static F64 max(F64 a, F64 b) { return {_mm_max_pd(a.v, b.v)}; }
+
+    F64 fma(F64 a, F64 b) const { return {_mm_add_pd(v, _mm_mul_pd(a.v, b.v))}; }
+
+    double reduceAdd() const
+    {
+        return _mm_cvtsd_f64(_mm_add_sd(v, _mm_unpackhi_pd(v, v)));
+    }
+
+#elif defined(ESIMD_VECTOR_NEON)
+    static constexpr int lanes = 2;
+    using Native = float64x2_t;
+
+    static constexpr int registers = 32;
+
+    static F64 zero() { return {vdupq_n_f64(0.0)}; }
+    static F64 broadcast(double x) { return {vdupq_n_f64(x)}; }
+    static F64 load(const double* p) { return {vld1q_f64(p)}; }
+    static F64 loadBroadcast(const double* p) { return {vld1q_dup_f64(p)}; }
+    static void store(double* p, F64 a) { vst1q_f64(p, a.v); }
+
+    F64 operator+(F64 o) const { return {vaddq_f64(v, o.v)}; }
+    F64 operator-(F64 o) const { return {vsubq_f64(v, o.v)}; }
+    F64 operator*(F64 o) const { return {vmulq_f64(v, o.v)}; }
+
+    static F64 min(F64 a, F64 b) { return {vminq_f64(a.v, b.v)}; }
+    static F64 max(F64 a, F64 b) { return {vmaxq_f64(a.v, b.v)}; }
+
+    F64 fma(F64 a, F64 b) const { return {vfmaq_f64(v, a.v, b.v)}; }
+
+    double reduceAdd() const { return vaddvq_f64(v); }
+
+#else
+    static constexpr int lanes = 2;
+    static constexpr int registers = 16;
+    using Native = double[lanes];
+
+    static F64 zero() { return broadcast(0.0); }
+
+    static F64 broadcast(double x)
+    {
+        F64 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = x;
+        return result;
+    }
+
+    static F64 load(const double* p)
+    {
+        F64 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = p[i];
+        return result;
+    }
+
+    static F64 loadBroadcast(const double* p) { return broadcast(*p); }
+
+    static void store(double* p, F64 a)
+    {
+        for (int i = 0; i < lanes; ++i)
+            p[i] = a.v[i];
+    }
+
+    F64 operator+(F64 o) const
+    {
+        F64 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = v[i] + o.v[i];
+        return result;
+    }
+
+    F64 operator-(F64 o) const
+    {
+        F64 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = v[i] - o.v[i];
+        return result;
+    }
+
+    F64 operator*(F64 o) const
+    {
+        F64 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = v[i] * o.v[i];
+        return result;
+    }
+
+    static F64 min(F64 a, F64 b)
+    {
+        F64 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = a.v[i] < b.v[i] ? a.v[i] : b.v[i];
+        return result;
+    }
+
+    static F64 max(F64 a, F64 b)
+    {
+        F64 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = a.v[i] > b.v[i] ? a.v[i] : b.v[i];
+        return result;
+    }
+
+    F64 fma(F64 a, F64 b) const
+    {
+        F64 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = v[i] + a.v[i] * b.v[i];
+        return result;
+    }
+
+    double reduceAdd() const
+    {
+        auto sum = 0.0;
+        for (int i = 0; i < lanes; ++i)
+            sum += v[i];
+        return sum;
+    }
+#endif
+
+    F64& operator+=(F64 o) { return *this = *this + o; }
+    F64& operator*=(F64 o) { return *this = *this * o; }
+
+    Native v;
+};
+
 // How many floats one F32 holds, for the loop bounds and the tile constants
 // that have to agree with it.
 inline constexpr int floatLanes = F32::lanes;
+
+// The same for the doubles in one F64.
+inline constexpr int doubleLanes = F64::lanes;
 
 // How many vector registers the target architecture has. A microkernel sizes
 // its register tile from this: the whole point of holding accumulators across a
@@ -358,6 +597,22 @@ inline void storePartial(float* p, F32 a, int count)
     alignas(64) float staging[F32::lanes];
     F32::store(staging, a);
     for (int i = 0; i < count && i < F32::lanes; ++i)
+        p[i] = staging[i];
+}
+
+inline F64 loadPartial(const double* p, int count)
+{
+    alignas(64) double staging[F64::lanes] {};
+    for (int i = 0; i < count && i < F64::lanes; ++i)
+        staging[i] = p[i];
+    return F64::load(staging);
+}
+
+inline void storePartial(double* p, F64 a, int count)
+{
+    alignas(64) double staging[F64::lanes];
+    F64::store(staging, a);
+    for (int i = 0; i < count && i < F64::lanes; ++i)
         p[i] = staging[i];
 }
 
