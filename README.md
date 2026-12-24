@@ -192,7 +192,9 @@ node build-wasm/Tests/ESIMDBench.js
 CI builds and tests macOS (universal and arm64), Linux (GCC and Clang),
 Windows (x64 and ARM64, MSVC and clang-cl) and WebAssembly (Emscripten, with
 and without SIMD128, tested in node), each through ccache, and builds
-the benchmark without running it. It also builds for the iOS simulator and for
+the benchmark without running it. On Linux x86-64 and Windows x64 it also
+compiles everything with AVX2 and with AVX-512 enabled (GCC, Clang and MSVC) and
+runs the tests, the AVX-512 ones under Intel SDE. It also builds for the iOS simulator and for
 Android (arm64-v8a), where the tests compile and nothing runs.
 
 ## License
