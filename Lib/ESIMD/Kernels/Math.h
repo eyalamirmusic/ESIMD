@@ -5,15 +5,16 @@
 #include <bit>
 #include <limits>
 
-// Elementwise exp, exp2, log, log2, sin, cos and tanh, and the faster, less
-// accurate fastSin and fastCos, each written once over a backend B. They are
-// built only from lane operations that are exact IEEE single precision and identical on every ISA -- add, subtract, multiply,
-// divide, ordered compares, bitwise selects, bit casts, integer adds and
-// shifts. No FMA, no reciprocal or rsqrt estimate, no min/max (SSE and NEON
-// disagree on NaN), and float-to-int conversion only of values already known
-// to be integral and in range. Range reduction and polynomial order are fixed
-// here, so every backend computes the same bits, and the Scalar backend
-// finishes the remainder of every array.
+// Elementwise exp, exp2, log, log2, log10, sin, cos, tanh and pow, and the
+// faster, less accurate fastSin and fastCos, each written once over a backend
+// B. They are built only from lane operations that are correctly rounded IEEE
+// single precision (double for log10 and pow) and identical on every ISA --
+// add, subtract, multiply, divide, float to double and back, ordered compares,
+// bitwise selects, bit casts, integer adds and shifts. No FMA, no reciprocal or
+// rsqrt estimate, no min/max (SSE and NEON disagree on NaN), and float-to-int
+// conversion only of values already known to be in range. Range reduction and
+// polynomial order are fixed here, so every backend computes the same bits, and
+// the Scalar backend finishes the remainder of every array.
 //
 // Every NaN a kernel returns is either the input passed through by a select or
 // a constant: a NaN produced by arithmetic has a different sign bit on x86
@@ -43,6 +44,10 @@ constexpr auto ln2Hi = 0.693359375f;
 constexpr auto ln2Lo = -2.12194440e-4f;
 
 constexpr auto sqrtHalf = 0.707106781186547524f;
+
+// The sign and exponent bits: a multiple of 2^23, so subtracting it from a
+// float's bits leaves the mantissa alone.
+constexpr auto exponentField = std::int32_t {-0x00800000};
 constexpr auto log2OfEMinusOne = 0.44269504088896340736f;
 
 // pi/2 as five consecutive 9-bit windows of its binary expansion and a
@@ -77,11 +82,22 @@ constexpr auto quietNaNBit = std::int32_t {0x00400000};
 constexpr auto tanhSaturation = 10.f;
 constexpr auto tanhExpThreshold = 0.625f;
 
+constexpr auto log10Of2 = 0x1.34413509f79ffp-2;
+
+// For a t that rounds to a float outside these, 2^t is inf or below FLT_MIN. At
+// either one it can fall on both sides.
+constexpr auto powHighestExponent = 128.f;
+constexpr auto powLowestExponent = -126.f;
+
+// Every float from here up is an even integer.
+constexpr auto allEvenFrom = 0x1p24f;
+
 template <class B>
 struct Lanes
 {
     using F = typename B::F32;
     using I = typename B::I32;
+    using D = typename B::F64;
 
     static F splat(float x) { return F::broadcast(x); }
     static I splatInt(std::int32_t x) { return I::broadcast(x); }
@@ -94,6 +110,23 @@ struct Lanes
         auto sum = splat(coefficients[0]);
         for (auto k = 1; k < N; ++k)
             sum = sum * x + splat(coefficients[k]);
+        return sum;
+    }
+
+    // The same polynomial by Horner's rule in x^2 over pairs of coefficients:
+    // more multiplies, but only half as many that wait for another.
+    template <int N>
+    static D pairedHorner(D x, const double (&coefficients)[N])
+    {
+        const auto x2 = x * x;
+        auto sum = D::broadcast(coefficients[0]);
+        if constexpr (N % 2 == 0)
+            sum = sum * x + D::broadcast(coefficients[1]);
+
+        for (auto k = 2 - N % 2; k < N; k += 2)
+            sum = sum * x2
+                  + (D::broadcast(coefficients[k]) * x
+                     + D::broadcast(coefficients[k + 1]));
         return sum;
     }
 
@@ -187,14 +220,14 @@ struct Lanes
         const auto subnormal = x.lessThan(splat(smallestNormal));
         const auto bits = F::select(subnormal, x * splat(0x1p+23f), x).bits();
 
-        const auto biased = bits.template shr<23>() & splatInt(0xFF);
-        auto exponent = biased - splatInt(126) + (subnormal & splatInt(-23));
-        auto mantissa =
-            F::fromBits((bits & splatInt(0x007FFFFF)) | splatInt(0x3F000000));
-
-        const auto belowSqrtHalf = mantissa.lessThan(splat(sqrtHalf));
-        exponent = exponent + belowSqrtHalf;
-        mantissa = F::select(belowSqrtHalf, mantissa + mantissa, mantissa);
+        // Counted from sqrt(1/2) up, the exponent field changes where the
+        // mantissa wraps from sqrt(2) back to sqrt(1/2).
+        const auto fromSqrtHalf =
+            bits - splatInt(std::bit_cast<std::int32_t>(sqrtHalf));
+        const auto exponent =
+            fromSqrtHalf.template shr<23>() + (subnormal & splatInt(-23));
+        const auto mantissa =
+            F::fromBits(bits - (fromSqrtHalf & splatInt(exponentField)));
 
         return {mantissa - splat(1.f), F::fromInt(exponent)};
     }
@@ -212,6 +245,17 @@ struct Lanes
                        2.0000714765e-1f,
                        -2.4999993993e-1f,
                        3.3333331174e-1f});
+    }
+
+    // The logarithm of 1 + m in double precision: s * P(s^2) with
+    // s = m / (m + 2), so |s| <= 0.1716. The coefficients, a fit of
+    // log((1 + s) / (1 - s)) / s, set the base.
+    template <int N>
+    static D wideLog(F m, const double (&coefficients)[N])
+    {
+        const auto wide = D::widen(m);
+        const auto s = wide / (wide + D::broadcast(2.0));
+        return s * pairedHorner(s * s, coefficients);
     }
 
     static F withLogSpecials(F x, F y)
@@ -310,6 +354,150 @@ struct Log2
         result = result + e;
 
         return L::withLogSpecials(x, result);
+    }
+};
+
+template <class B>
+struct Log10
+{
+    using L = Lanes<B>;
+    using F = typename L::F;
+    using D = typename L::D;
+
+    // In double precision up to the last rounding, whose error is therefore
+    // almost the only one: the log10 of a power of ten is exact.
+    static F apply(F x)
+    {
+        const auto [m, e] = L::decompose(x);
+        const auto result = D::widen(e) * D::broadcast(log10Of2)
+                            + L::wideLog(m,
+                                         {0x1.0a28c655a5b5bp-3,
+                                          0x1.638ce0d28fbb4p-3,
+                                          0x1.287aa18ee5adfp-2,
+                                          0x1.bcb7b14d52a9cp-1});
+
+        return L::withLogSpecials(x, result.narrow());
+    }
+};
+
+template <class B>
+struct Pow
+{
+    using L = Lanes<B>;
+    using F = typename L::F;
+    using D = typename L::D;
+
+    // |x|^y = 2^(y log2 |x|), with the logarithm and the product in double
+    // precision: an error in the exponent grows with the exponent, up to 128
+    // times, before it reaches the result. That is all it takes for a positive
+    // finite x and a normal result; the other cases, more than a third of the
+    // work, are skipped when no lane needs them. They leave the lanes that do
+    // not need them as they are, so the bits do not depend on the neighbours.
+    static F apply(F x, F y)
+    {
+        const auto t = wideLog2(L::abs(x)) * D::widen(y);
+        const auto exponent = t.narrow();
+        const auto result = wideExp2(t, exponent);
+
+        const auto ordinary = L::splat(0.f).lessThan(x)
+                              & x.lessThan(L::splat(infinity))
+                              & L::splat(powLowestExponent).lessThan(exponent)
+                              & exponent.lessThan(L::splat(powHighestExponent));
+
+        return ordinary.allSet() ? result : withSpecials(x, y, exponent, result);
+    }
+
+    static F withSpecials(F x, F y, F exponent, F result)
+    {
+        const auto zero = L::splat(0.f);
+        const auto one = L::splat(1.f);
+        const auto inf = L::splat(infinity);
+        const auto ax = L::abs(x);
+
+        exponent = F::select(ax.equals(zero), y * L::splat(-infinity), exponent);
+        exponent = F::select(ax.equals(inf), y * inf, exponent);
+
+        result = withLimits(exponent, result);
+        result = F::select(ax.equals(one), one, result);
+        result = withSignOfBase(x, y, result);
+
+        result = F::select(y.isNaN(), y, result);
+        result = F::select(x.isNaN(), x, result);
+        result = F::select(y.equals(zero), one, result);
+        return F::select(x.equals(one), one, result);
+    }
+
+    // Meaningless for 0, inf and NaN.
+    static D wideLog2(F ax)
+    {
+        const auto [m, e] = L::decompose(ax);
+        return D::widen(e)
+               + L::wideLog(m,
+                            {0x1.5ce42aa8d1c0cp-2,
+                             0x1.a58dc78dd320fp-2,
+                             0x1.27777f54b0e3dp-1,
+                             0x1.ec709d13ae363p-1,
+                             0x1.71547652bed21p+1});
+    }
+
+    // 2^t = 2^n * 2^r with |r| <= 1/2 (a hair more, since n comes from t rounded
+    // to float). Meaningless where `exponent`, the rounded t, is out of range.
+    static F wideExp2(D t, F exponent)
+    {
+        // The rounding of L::roundToNearest, whose intermediate sum also holds
+        // n as an integer in its lowest bits.
+        const auto shifter = L::splat(0x1.8p+23f);
+        const auto shifted = exponent + shifter;
+        const auto n = shifted - shifter;
+
+        const auto twoToR = L::pairedHorner(t - D::widen(n),
+                                            {0x1.444002f97e4bcp-13,
+                                             0x1.5f48c4ea3dfbfp-10,
+                                             0x1.3b2a1b6e225bap-7,
+                                             0x1.c6aecc5d65ea7p-5,
+                                             0x1.ebfbe045f7380p-3,
+                                             0x1.62e430d03b580p-1,
+                                             1.0})
+                                .narrow();
+
+        // Adding n to the exponent field cannot round, so withLimits sees a
+        // result below FLT_MIN whether or not the CPU flushes subnormals. One
+        // too large has the exponent field of inf and NaN.
+        return F::fromBits(twoToR.bits() + shifted.bits().template shl<23>());
+    }
+
+    // Overflow to inf and flush to 0.
+    static F withLimits(F exponent, F result)
+    {
+        const auto inf = L::splat(infinity);
+        const auto highest = L::splat(powHighestExponent);
+
+        result = F::select(result.lessThan(inf), result, inf);
+        result = L::flushSubnormal(result);
+
+        const auto inRange = L::splat(powLowestExponent).lessEqual(exponent)
+                             & exponent.lessEqual(highest);
+        const auto outOfRange = F::fromBits(inf.bits() & highest.lessThan(exponent));
+        return F::select(inRange, result, outOfRange);
+    }
+
+    // A negative x, -0 and -inf included, gives a negative result for an odd y,
+    // and a finite one below zero gives NaN for a y that is not an integer.
+    static F withSignOfBase(F x, F y, F magnitude)
+    {
+        const auto ay = L::abs(y);
+        const auto small =
+            F::fromBits(ay.bits() & ay.lessThan(L::splat(allEvenFrom)));
+        const auto whole = small.truncate();
+        const auto isInteger = F::fromInt(whole).equals(small);
+        const auto isOdd = isInteger & L::template maskOfBit<0>(whole);
+
+        const auto result = L::withSign(magnitude, L::signOf(x) & isOdd);
+
+        const auto finiteNegative =
+            x.lessThan(L::splat(0.f)) & L::splat(-infinity).lessThan(x);
+        const auto undefined = finiteNegative & (isInteger ^ L::splatInt(-1));
+        return F::select(undefined, L::splat(quietNaN), result);
     }
 };
 
@@ -508,6 +696,21 @@ void mapImpl(const float* in, float* out, int count)
     if constexpr (F::lanes > 1)
         if (i < count)
             mapImpl<Fn, backend::Scalar>(in + i, out + i, count - i);
+}
+
+// out[i] = Fn(a[i], b[i]), the same way. `out` may equal either input.
+template <template <class> class Fn, class B>
+void mapPairsImpl(const float* a, const float* b, float* out, int count)
+{
+    using F = typename B::F32;
+
+    auto i = 0;
+    for (; i + F::lanes <= count; i += F::lanes)
+        F::store(out + i, Fn<B>::apply(F::load(a + i), F::load(b + i)));
+
+    if constexpr (F::lanes > 1)
+        if (i < count)
+            mapPairsImpl<Fn, backend::Scalar>(a + i, b + i, out + i, count - i);
 }
 
 } // namespace

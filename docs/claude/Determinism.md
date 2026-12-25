@@ -10,7 +10,7 @@ and a new backend operation is added to `Scalar` first.
 The math functions are bit-identical across architectures too, which
 constrains `Math.h`: only exactly rounded lane operations (no FMA intrinsics,
 no reciprocal/rsqrt estimates, no min/max, whose NaN rules differ between SSE
-and NEON), float-to-int conversion only of values already integral and in
+and NEON), float-to-int conversion only of values already in
 range (`cvttps` and NEON disagree outside it), and every NaN returned is the
 input passed through a select or a constant, never one produced by
 arithmetic (x86 and ARM give it different sign bits, and wasm leaves it
@@ -29,6 +29,12 @@ kernels only: what it gives for NaN, and the sign of a zero equal to a bound,
 differ between backends. `Nv12ToRgba` calls it on finite values and truncates the
 result, which hides the sign, and rounds every product and sum separately, as the
 math functions do.
+
+`log10` and `pow` compute in `F64`, whose operations are exactly rounded like
+those of `F32`: `widen` is exact and `narrow` rounds to nearest. Neither may use
+an FMA. `pow` scales by a power of two in the exponent bits, not with a product:
+one that rounds up to `FLT_MIN` is flushed or not depending on the CPU's
+flush-to-zero mode.
 
 `fastSin` and `fastCos` trade accuracy for speed, not determinism: every rule
 above holds for them. They reduce by pi instead of pi/2, so one polynomial does

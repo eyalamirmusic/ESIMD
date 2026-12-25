@@ -15,8 +15,8 @@ sizes — and the dispatched entry
 points against the oracle again. `xorRepeatingKey` is checked on every backend
 against a plain loop, for every length up to 300 and one large one, at unaligned
 offsets, in place and separate, with guard bytes around the output. An AVX2 case self-skips on a CPU or in a build without it, and
-so does `ESIMD/avx512MathMatchesScalar`, which checks the nine AVX-512 math
-functions. A skipped case still counts as passed, but `Tests/IsaTiers.h`, which
+so does `ESIMD/avx512MathMatchesScalar`, which checks the ten one-input
+AVX-512 math functions. A skipped case still counts as passed, but `Tests/IsaTiers.h`, which
 every such case goes through, prints one line per tier and process, such as
 `AVX-512 tests skipped: this CPU lacks it` or `AVX2 tests skipped: not compiled
 in`. ctest hides the output of a passing test, so run `ESIMDTests` directly or
@@ -27,7 +27,11 @@ made-up feature sets, so it runs on every machine.
 `ESIMD/mathAccuracyWithinDocumentedBound` samples each function's range against
 double precision. `fastSin` and `fastCos` also have an absolute bound there: a
 result inside it is not held to the ULP bound. The bounds in `ESIMD.h` come from
-a sweep over every float, so rerun one after changing a kernel.
+a sweep over every float, so rerun one after changing a kernel. `pow` takes two
+inputs, so it has tests of its own (`ESIMD/pow*` and
+`ESIMD/everyPowBackendMatchesScalar`): the same checks, over random pairs aimed at
+every size of result, and every pair of a list of special values against the
+standard library. Its bound comes from 2.4 billion random pairs.
 `ESIMD/arrayOpsInPlaceMatchSeparateOutput` runs every float-array primitive with
 each choice of inputs that are also the output, and
 `ESIMD/arrayOpsPartialOverlapRunsInOrder` checks shifted overlaps against the
@@ -56,7 +60,7 @@ Under Emscripten the tests and the benchmark link with
 `Tests/ESIMDBench.cpp` times the scalar reference against the active backend
 and disables auto-vectorization on its reference loops so the comparison shows
 the SIMD win. Its math rows time each backend, with an `avx512` column where the
-CPU has it. Its interpolation rows, which `ESIMDBench interpolation` runs alone,
+CPU has it; `ESIMDBench math` runs them alone. Its interpolation rows, which `ESIMDBench interpolation` runs alone,
 time the kernels of `Tests/InterpolationKernels.cpp` on every tier. Its
 `xorRepeatingKey` rows, alone with `ESIMDBench xor`, compare against a plain loop
 the compiler is free to vectorize. The tests and

@@ -248,6 +248,8 @@ struct Sse2
         static I32 fromUnsigned(U32 a) { return {a.v}; }
         U32 asUnsigned() const { return {v}; }
 
+        bool allSet() const { return _mm_movemask_ps(_mm_castsi128_ps(v)) == 0xF; }
+
         static I32 broadcast(std::int32_t x) { return {_mm_set1_epi32(x)}; }
 
         __m128i v;
@@ -294,6 +296,46 @@ struct Sse2
         static I32 mask(__m128 m) { return {_mm_castps_si128(m)}; }
 
         __m128 v;
+        static constexpr int lanes = 4;
+    };
+
+    // Four double lanes, in two registers.
+    struct F64
+    {
+        F64 operator+(F64 o) const
+        {
+            return {_mm_add_pd(low, o.low), _mm_add_pd(high, o.high)};
+        }
+
+        F64 operator-(F64 o) const
+        {
+            return {_mm_sub_pd(low, o.low), _mm_sub_pd(high, o.high)};
+        }
+
+        F64 operator*(F64 o) const
+        {
+            return {_mm_mul_pd(low, o.low), _mm_mul_pd(high, o.high)};
+        }
+
+        F64 operator/(F64 o) const
+        {
+            return {_mm_div_pd(low, o.low), _mm_div_pd(high, o.high)};
+        }
+
+        static F64 broadcast(double x) { return {_mm_set1_pd(x), _mm_set1_pd(x)}; }
+
+        static F64 widen(F32 a)
+        {
+            return {_mm_cvtps_pd(a.v), _mm_cvtps_pd(_mm_movehl_ps(a.v, a.v))};
+        }
+
+        F32 narrow() const
+        {
+            return {_mm_movelh_ps(_mm_cvtpd_ps(low), _mm_cvtpd_ps(high))};
+        }
+
+        __m128d low;
+        __m128d high;
         static constexpr int lanes = 4;
     };
 };

@@ -180,6 +180,22 @@ void log2_avx2(const float* a, float* out, int count)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx2,fma")))
 #endif
+void log10_avx2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log10, backend::Avx2>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void pow_avx2(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Pow, backend::Avx2>(a, b, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
 void sin_avx2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Sin, backend::Avx2>(a, out, count);

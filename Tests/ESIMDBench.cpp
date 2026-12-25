@@ -880,6 +880,10 @@ float stdLog2(float x)
 {
     return std::log2(x);
 }
+float stdLog10(float x)
+{
+    return std::log10(x);
+}
 float stdSin(float x)
 {
     return std::sin(x);
@@ -894,6 +898,32 @@ float stdTanh(float x)
 }
 
 using MathFn = void (*)(const float*, float*, int);
+using MathPairFn = void (*)(const float*, const float*, float*, int);
+
+constexpr auto mathCount = 4096;
+
+Floats makeExponents()
+{
+    auto exponents = Floats(mathCount);
+    for (int i = 0; i < mathCount; ++i)
+        exponents[i] = static_cast<float>((i * 53) % 1000 - 500) * 0.008f;
+    return exponents;
+}
+
+// pow as a function of its base alone, with exponents in [-4, 4).
+template <MathPairFn Fn>
+void withExponents(const float* a, float* out, int n)
+{
+    static const auto exponents = makeExponents();
+    Fn(a, exponents.data(), out, n);
+}
+
+void stdPow(const float* a, const float* b, float* out, int n)
+{
+    ESIMD_NO_VECTORIZE
+    for (int i = 0; i < n; ++i)
+        out[i] = std::pow(a[i], b[i]);
+}
 
 struct MathRow
 {
@@ -908,57 +938,76 @@ struct MathRow
 EA::Vector<MathRow> mathRows()
 {
     using namespace esimd::backends;
-    const char* names[] = {
-        "exp", "exp2", "log", "log2", "sin", "fastSin", "cos", "fastCos", "tanh"};
+    const char* names[] = {"exp",
+                           "exp2",
+                           "log",
+                           "log2",
+                           "log10",
+                           "sin",
+                           "fastSin",
+                           "cos",
+                           "fastCos",
+                           "tanh",
+                           "pow"};
     constexpr auto rowCount = static_cast<int>(std::size(names));
     const MathFn references[] = {&scalarMath<stdExp>,
                                  &scalarMath<stdExp2>,
                                  &scalarMath<stdLog>,
                                  &scalarMath<stdLog2>,
+                                 &scalarMath<stdLog10>,
                                  &scalarMath<stdSin>,
                                  &scalarMath<stdSin>,
                                  &scalarMath<stdCos>,
                                  &scalarMath<stdCos>,
-                                 &scalarMath<stdTanh>};
+                                 &scalarMath<stdTanh>,
+                                 &withExponents<stdPow>};
     const MathFn scalars[] = {&exp_scalar,
                               &exp2_scalar,
                               &log_scalar,
                               &log2_scalar,
+                              &log10_scalar,
                               &sin_scalar,
                               &fastSin_scalar,
                               &cos_scalar,
                               &fastCos_scalar,
-                              &tanh_scalar};
+                              &tanh_scalar,
+                              &withExponents<pow_scalar>};
 #if defined(__x86_64__) || defined(_M_X64)
     const MathFn baselines[] = {&exp_sse2,
                                 &exp2_sse2,
                                 &log_sse2,
                                 &log2_sse2,
+                                &log10_sse2,
                                 &sin_sse2,
                                 &fastSin_sse2,
                                 &cos_sse2,
                                 &fastCos_sse2,
-                                &tanh_sse2};
+                                &tanh_sse2,
+                                &withExponents<pow_sse2>};
 #elif defined(__aarch64__) || defined(_M_ARM64)
     const MathFn baselines[] = {&exp_neon,
                                 &exp2_neon,
                                 &log_neon,
                                 &log2_neon,
+                                &log10_neon,
                                 &sin_neon,
                                 &fastSin_neon,
                                 &cos_neon,
                                 &fastCos_neon,
-                                &tanh_neon};
+                                &tanh_neon,
+                                &withExponents<pow_neon>};
 #elif defined(__wasm_simd128__)
     const MathFn baselines[] = {&exp_wasm,
                                 &exp2_wasm,
                                 &log_wasm,
                                 &log2_wasm,
+                                &log10_wasm,
                                 &sin_wasm,
                                 &fastSin_wasm,
                                 &cos_wasm,
                                 &fastCos_wasm,
-                                &tanh_wasm};
+                                &tanh_wasm,
+                                &withExponents<pow_wasm>};
 #else
     const auto& baselines = scalars;
 #endif
@@ -970,11 +1019,13 @@ EA::Vector<MathRow> mathRows()
                                     &exp2_avx2,
                                     &log_avx2,
                                     &log2_avx2,
+                                    &log10_avx2,
                                     &sin_avx2,
                                     &fastSin_avx2,
                                     &cos_avx2,
                                     &fastCos_avx2,
-                                    &tanh_avx2};
+                                    &tanh_avx2,
+                                    &withExponents<pow_avx2>};
         std::copy(std::begin(available), std::end(available), avx2);
     }
 #endif
@@ -986,11 +1037,13 @@ EA::Vector<MathRow> mathRows()
                                     &exp2_avx512,
                                     &log_avx512,
                                     &log2_avx512,
+                                    &log10_avx512,
                                     &sin_avx512,
                                     &fastSin_avx512,
                                     &cos_avx512,
                                     &fastCos_avx512,
-                                    &tanh_avx512};
+                                    &tanh_avx512,
+                                    &withExponents<pow_avx512>};
         std::copy(std::begin(available), std::end(available), avx512);
     }
 #endif
@@ -1004,9 +1057,11 @@ EA::Vector<MathRow> mathRows()
 
 // The std:: function (scalar, not vectorized) against ESIMD's scalar oracle,
 // its baseline SIMD backend and, where the CPU has them, AVX2 and AVX-512.
-// The inputs lie in (0, 8), inside every function's domain.
-void benchMath(int count)
+// The inputs lie in (0, 8), inside every function's domain. Only the lowest byte
+// of the first is perturbed, which keeps them there.
+void benchMath()
 {
+    constexpr auto count = mathCount;
     auto a = Floats(count);
     for (int i = 0; i < count; ++i)
         a[i] = static_cast<float>((i * 37) % 1000 + 1) * 0.008f;
@@ -1019,7 +1074,7 @@ void benchMath(int count)
         {
             return timeMs(iters,
                           bytes(a),
-                          a.size() * 4,
+                          1,
                           bytes(out),
                           [&] { fn(a.data(), out.data(), count); });
         };
@@ -1263,6 +1318,12 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    if (argc > 1 && std::strcmp(argv[1], "math") == 0)
+    {
+        benchMath();
+        return 0;
+    }
+
 #if defined(_MSC_VER) && !defined(NDEBUG)
     std::printf("Note: MSVC Debug -- the kernels are /O2 but this benchmark "
                 "harness is /Od; build Release for the cleanest numbers.\n\n");
@@ -1321,8 +1382,9 @@ int main(int argc, char** argv)
     benchArrayOps(4096); // cache-resident: shows the vectorization win
     benchArrayOps(4'000'000); // larger than cache: memory-bandwidth-bound
 
-    std::printf("\nmath functions on 4096 elements (std:: scalar vs ESIMD):\n");
-    benchMath(4096);
+    std::printf("\nmath functions on %d elements (std:: scalar vs ESIMD):\n",
+                mathCount);
+    benchMath();
 
     benchInterpolations();
 

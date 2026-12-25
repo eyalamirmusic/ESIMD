@@ -127,6 +127,16 @@ void log2_sse2(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Log2, backend::Sse2>(a, out, count);
 }
 
+void log10_sse2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log10, backend::Sse2>(a, out, count);
+}
+
+void pow_sse2(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Pow, backend::Sse2>(a, b, out, count);
+}
+
 void sin_sse2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Sin, backend::Sse2>(a, out, count);
@@ -266,6 +276,16 @@ void log2_neon(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Log2, backend::Neon>(a, out, count);
 }
 
+void log10_neon(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log10, backend::Neon>(a, out, count);
+}
+
+void pow_neon(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Pow, backend::Neon>(a, b, out, count);
+}
+
 void sin_neon(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Sin, backend::Neon>(a, out, count);
@@ -403,6 +423,16 @@ void log_wasm(const float* a, float* out, int count)
 void log2_wasm(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Log2, backend::Wasm>(a, out, count);
+}
+
+void log10_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log10, backend::Wasm>(a, out, count);
+}
+
+void pow_wasm(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Pow, backend::Wasm>(a, b, out, count);
 }
 
 void sin_wasm(const float* a, float* out, int count)
