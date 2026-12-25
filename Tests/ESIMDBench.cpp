@@ -422,6 +422,7 @@ struct MathRow
     MathFn scalar;
     MathFn baseline;
     MathFn avx2;
+    MathFn avx512;
 };
 
 EA::Vector<MathRow> mathRows()
@@ -483,16 +484,32 @@ EA::Vector<MathRow> mathRows()
         std::copy(std::begin(available), std::end(available), avx2);
     }
 #endif
+    MathFn avx512[] = {
+        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+#if defined(ESIMD_HAS_AVX512)
+    if (esimd::cpu::hasAvx512())
+    {
+        const MathFn available[] = {&exp_avx512,
+                                    &exp2_avx512,
+                                    &log_avx512,
+                                    &log2_avx512,
+                                    &sin_avx512,
+                                    &cos_avx512,
+                                    &tanh_avx512};
+        std::copy(std::begin(available), std::end(available), avx512);
+    }
+#endif
 
     auto rows = EA::Vector<MathRow> {};
     for (int i = 0; i < 7; ++i)
-        rows.add({names[i], references[i], scalars[i], baselines[i], avx2[i]});
+        rows.add(
+            {names[i], references[i], scalars[i], baselines[i], avx2[i], avx512[i]});
     return rows;
 }
 
 // The std:: function (scalar, not vectorized) against ESIMD's scalar oracle,
-// its baseline SIMD backend and, where the CPU has it, AVX2. The inputs lie
-// in (0, 8), inside every function's domain.
+// its baseline SIMD backend and, where the CPU has them, AVX2 and AVX-512.
+// The inputs lie in (0, 8), inside every function's domain.
 void benchMath(int count)
 {
     auto a = Floats(count);
@@ -521,6 +538,8 @@ void benchMath(int count)
         report(baselineName(), count, time(row.baseline), referenceMs, "Melem/s");
         if (row.avx2 != nullptr)
             report("avx2", count, time(row.avx2), referenceMs, "Melem/s");
+        if (row.avx512 != nullptr)
+            report("avx512", count, time(row.avx512), referenceMs, "Melem/s");
         std::printf("\n");
     }
 }
@@ -583,6 +602,9 @@ int main()
     std::printf("ESIMD benchmark | baseline SIMD = %s", baselineName());
 #if defined(ESIMD_HAS_AVX2)
     std::printf(", avx2 %s", esimd::cpu::hasAvx2Fma() ? "available" : "absent");
+#endif
+#if defined(ESIMD_HAS_AVX512)
+    std::printf(", avx512 %s", esimd::cpu::hasAvx512() ? "available" : "absent");
 #endif
     std::printf("\n\nresizeBilinear:\n");
 

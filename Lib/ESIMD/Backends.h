@@ -81,6 +81,15 @@ void sin_avx2(const float* a, float* out, int count);
 void cos_avx2(const float* a, float* out, int count);
 void tanh_avx2(const float* a, float* out, int count);
 #endif
+#if defined(ESIMD_HAS_AVX512)
+void exp_avx512(const float* a, float* out, int count);
+void exp2_avx512(const float* a, float* out, int count);
+void log_avx512(const float* a, float* out, int count);
+void log2_avx512(const float* a, float* out, int count);
+void sin_avx512(const float* a, float* out, int count);
+void cos_avx512(const float* a, float* out, int count);
+void tanh_avx512(const float* a, float* out, int count);
+#endif
 #elif defined(__aarch64__) || defined(_M_ARM64)
 void swapRedBlue_neon(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
 void resizeBilinear_neon(const std::uint8_t* src,

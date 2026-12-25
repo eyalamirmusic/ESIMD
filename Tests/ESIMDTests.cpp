@@ -840,6 +840,17 @@ EA::Vector<MathFunction> mathFunctions()
                     &cos_avx2,
                     &tanh_avx2});
 #endif
+#if defined(ESIMD_HAS_AVX512)
+    if (esimd::cpu::hasAvx512())
+        addBackend(functions,
+                   {&exp_avx512,
+                    &exp2_avx512,
+                    &log_avx512,
+                    &log2_avx512,
+                    &sin_avx512,
+                    &cos_avx512,
+                    &tanh_avx512});
+#endif
 #elif defined(__aarch64__) || defined(_M_ARM64)
     addBackend(functions,
                {&exp_neon,
@@ -914,7 +925,7 @@ bool sameBits(const Floats& a, const Floats& b)
            && std::memcmp(a.data(), b.data(), sizeof(float) * a.size()) == 0;
 }
 
-// Element counts straddling every lane width (4 and 8), the scalar tail and
+// Element counts straddling every lane width (4, 8 and 16), the scalar tail and
 // a few longer runs.
 constexpr int kMathSizes[] = {
     0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33, 100, 1001};
@@ -1115,6 +1126,37 @@ auto tEveryMathBackendMatchesScalar =
             for (auto backend: fn.backends)
                 check(sameBits(run(backend, in), oracle));
         }
+};
+
+// Every tail length after zero to three full 16-lane vectors, then a long run.
+auto tAvx512MathMatchesScalar = test("ESIMD/avx512MathMatchesScalar") = []
+{
+#if defined(ESIMD_HAS_AVX512)
+    if (!esimd::cpu::hasAvx512())
+        return;
+
+    using namespace esimd::backends;
+    const auto checkAgainst = [](MathFn scalar, MathFn avx512)
+    {
+        const auto checkCount = [&](int count)
+        {
+            const auto in = mathInputs(count);
+            check(sameBits(run(avx512, in), run(scalar, in)));
+        };
+
+        for (int count = 0; count < 64; ++count)
+            checkCount(count);
+        checkCount(100'003);
+    };
+
+    checkAgainst(&exp_scalar, &exp_avx512);
+    checkAgainst(&exp2_scalar, &exp2_avx512);
+    checkAgainst(&log_scalar, &log_avx512);
+    checkAgainst(&log2_scalar, &log2_avx512);
+    checkAgainst(&sin_scalar, &sin_avx512);
+    checkAgainst(&cos_scalar, &cos_avx512);
+    checkAgainst(&tanh_scalar, &tanh_avx512);
+#endif
 };
 
 // The scalar oracle's bits for a fixed input set, recorded on arm64. Every

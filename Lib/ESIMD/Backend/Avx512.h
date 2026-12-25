@@ -1,0 +1,96 @@
+#pragma once
+
+#include "../Common.h"
+
+#if defined(__x86_64__) || defined(_M_X64)
+
+#include <immintrin.h>
+
+// AVX-512 backend (512-bit, F + BW + DQ + VL). Only ever compiled inside
+// Tu/Avx512.cpp, which carries the -mavx512* (or /arch:AVX512) flags and is
+// reached only through the runtime dispatcher when the CPU supports them. It
+// holds the lane types of the math kernels alone.
+namespace esimd::backend
+{
+
+// Internal linkage on purpose; see Kernels/FindByte.h.
+namespace
+{
+
+struct Avx512
+{
+    // Sixteen signed 32-bit lanes (512-bit), the integer companion of F32.
+    struct I32
+    {
+        I32 operator+(I32 o) const { return {_mm512_add_epi32(v, o.v)}; }
+        I32 operator-(I32 o) const { return {_mm512_sub_epi32(v, o.v)}; }
+        I32 operator&(I32 o) const { return {_mm512_and_si512(v, o.v)}; }
+        I32 operator|(I32 o) const { return {_mm512_or_si512(v, o.v)}; }
+        I32 operator^(I32 o) const { return {_mm512_xor_si512(v, o.v)}; }
+
+        template <int N>
+        I32 shl() const
+        {
+            return {_mm512_slli_epi32(v, N)};
+        }
+
+        template <int N>
+        I32 shr() const
+        {
+            return {_mm512_srai_epi32(v, N)};
+        }
+
+        static I32 broadcast(std::int32_t x) { return {_mm512_set1_epi32(x)}; }
+
+        __m512i v;
+        static constexpr int lanes = 16;
+    };
+
+    // Sixteen float lanes (512-bit). Comparisons are ordered; AVX-512 puts
+    // their result in an opmask register, which is widened to an I32 mask of
+    // all-ones or all-zeros because the kernels do integer arithmetic on
+    // masks. Deliberately no FMA, as in Avx2.
+    struct F32
+    {
+        F32 operator+(F32 o) const { return {_mm512_add_ps(v, o.v)}; }
+        F32 operator-(F32 o) const { return {_mm512_sub_ps(v, o.v)}; }
+        F32 operator*(F32 o) const { return {_mm512_mul_ps(v, o.v)}; }
+        F32 operator/(F32 o) const { return {_mm512_div_ps(v, o.v)}; }
+
+        I32 lessThan(F32 o) const { return compare<_CMP_LT_OQ>(o); }
+        I32 lessEqual(F32 o) const { return compare<_CMP_LE_OQ>(o); }
+        I32 equals(F32 o) const { return compare<_CMP_EQ_OQ>(o); }
+        I32 isNaN() const { return compare<_CMP_UNORD_Q>(*this); }
+
+        I32 bits() const { return {_mm512_castps_si512(v)}; }
+        I32 truncate() const { return {_mm512_cvttps_epi32(v)}; }
+
+        static F32 fromBits(I32 a) { return {_mm512_castsi512_ps(a.v)}; }
+        static F32 fromInt(I32 a) { return {_mm512_cvtepi32_ps(a.v)}; }
+
+        // Selects on the sign bit of each mask lane, as blendv does.
+        static F32 select(I32 mask, F32 ifTrue, F32 ifFalse)
+        {
+            return {_mm512_mask_blend_ps(
+                _mm512_movepi32_mask(mask.v), ifFalse.v, ifTrue.v)};
+        }
+
+        static F32 broadcast(float x) { return {_mm512_set1_ps(x)}; }
+        static F32 load(const float* p) { return {_mm512_loadu_ps(p)}; }
+        static void store(float* p, F32 a) { _mm512_storeu_ps(p, a.v); }
+
+        template <int Predicate>
+        I32 compare(F32 o) const
+        {
+            return {_mm512_movm_epi32(_mm512_cmp_ps_mask(v, o.v, Predicate))};
+        }
+
+        __m512 v;
+        static constexpr int lanes = 16;
+    };
+};
+
+} // namespace
+} // namespace esimd::backend
+
+#endif

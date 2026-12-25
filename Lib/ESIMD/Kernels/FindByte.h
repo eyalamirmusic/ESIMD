@@ -3,18 +3,19 @@
 #include "../Backend/Scalar.h"
 #include "../ByteClass.h"
 
-#include <bit>
-
 namespace esimd::kernels
 {
 
-// Everything here has internal linkage on purpose. These templates are
-// instantiated once per ISA translation unit, and Tu/Avx2.cpp is compiled with
-// -mavx2: if its instantiation of, say, the Scalar tail shared a (COMDAT)
-// symbol with the one in Tu/Scalar.cpp, the linker would keep one copy at
-// random, and the AVX2-compiled copy could end up behind the scalar entry
-// point on a CPU that cannot run it. An anonymous namespace gives every
-// translation unit its own private instantiations, so no such merge can happen.
+// Everything here, in the other kernels and in the backends has internal linkage
+// on purpose. These templates are instantiated once per ISA translation unit,
+// and Tu/Avx2.cpp is compiled with -mavx2: if its instantiation of, say, the
+// Scalar tail shared a (COMDAT) symbol with the one in Tu/Scalar.cpp, the linker
+// would keep one copy at random, and the AVX2-compiled copy could end up behind
+// the scalar entry point on a CPU that cannot run it. An anonymous namespace
+// gives every translation unit its own private copies, so no such merge can
+// happen. Standard-library functions cannot be made private this way, so code an
+// ISA-flagged translation unit compiles must not call the inline ones: it uses
+// Backend/Bits.h, plain arrays and constexpr variables instead.
 namespace
 {
 
@@ -90,7 +91,7 @@ int findFirstImpl(const std::uint8_t* data, int count, const ByteClass& cls)
             hits = ~hits;
 
         if (const auto mask = hits.bitmask(); mask != 0)
-            return i + std::countr_zero(mask);
+            return i + backend::countTrailingZeros(mask);
     }
 
     if constexpr (V::lanes > 1)
@@ -112,7 +113,7 @@ int countOfImpl(const std::uint8_t* data, int count, const ByteClass& cls)
     auto total = 0;
     auto i = 0;
     for (; i + V::lanes <= count; i += V::lanes)
-        total += std::popcount(matcher.matches(V::load(data + i)).bitmask());
+        total += backend::countSetBits(matcher.matches(V::load(data + i)).bitmask());
 
     if constexpr (V::lanes > 1)
         if (i < count)

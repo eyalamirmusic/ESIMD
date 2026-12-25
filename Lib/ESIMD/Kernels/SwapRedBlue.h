@@ -5,6 +5,10 @@
 namespace esimd::kernels
 {
 
+// Internal linkage on purpose; see Kernels/FindByte.h.
+namespace
+{
+
 // Swap the red and blue channels of `pixelCount` tightly-packed 8-bit pixels
 // (RGBA <-> BGRA), leaving green and alpha in place. Written once over a
 // backend B; the main loop processes B::U32::lanes pixels at a time and the
@@ -40,4 +44,5 @@ void swapRedBlueImpl(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
                 in + byteOffset(i), out + byteOffset(i), pixelCount - i);
 }
 
+} // namespace
 } // namespace esimd::kernels

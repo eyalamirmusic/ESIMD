@@ -20,7 +20,7 @@ Everything is in `namespace esimd`. The target is `ESIMD`, the include root is
 `Lib/`, and the public headers are `<ESIMD/ESIMD.h>` (the array-at-a-time
 kernels), `<ESIMD/Ops.h>` (buffer-level helpers over them),
 `<ESIMD/Vector.h>` (the register-level vector types) and `<ESIMD/Cpu.h>` (the
-runtime check for AVX2 and FMA). `<ESIMD/Backends.h>` is internal: the
+runtime checks for AVX2 with FMA and for AVX-512). `<ESIMD/Backends.h>` is internal: the
 per-backend entry points the dispatcher, the tests and the benchmark call
 directly. The public CMake functions are `esimd_target_avx2_sources` and
 `esimd_target_supports_avx2` (`CMake/ESIMDAvx2.cmake`).
@@ -46,7 +46,7 @@ ctest --test-dir build --output-on-failure
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Debug -DESIMD_UNITY_BUILD=ON \
       -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
-# A universal build has no AVX2 translation unit (see docs/claude/CMakeRules.md)
+# A universal build has no AVX2 or AVX-512 file (see docs/claude/CMakeRules.md)
 cmake -G Ninja -B build-universal -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 
 # WebAssembly (emsdk activated, emsdk_env.sh sourced): SIMD128 by default,
@@ -64,8 +64,8 @@ clang-format -i <files>
 ### Options
 
 - `ESIMD_UNITY_BUILD` (default `OFF`): compiles the library as a CMake unity
-  build. The AVX2 translation unit is always kept out of the blob
-  (`SKIP_UNITY_BUILD_INCLUSION`), since its ISA flag must reach no other file.
+  build. The AVX2 and AVX-512 files are always kept out of the blob
+  (`SKIP_UNITY_BUILD_INCLUSION`), since their ISA flags must reach no other file.
   Off by default because a unity build collapses the per-file entries in
   `compile_commands.json` that LSP tooling reads; Claude keeps it off.
 - `ESIMD_BUILD_TESTS` (default `OFF`, on when top-level): builds `ESIMDTests`
@@ -112,7 +112,8 @@ The array half, bottom up:
   `I32`) with the same operation set. `Scalar` is the reference the
   SIMD backends mirror lane-for-lane and the oracle the tests validate against.
   `Wasm` uses standard SIMD128 only, never relaxed SIMD, whose results are
-  implementation-defined.
+  implementation-defined. `Avx512` has only `F32` and `I32`, for the math
+  functions. `Bits.h` holds internal-linkage stand-ins for `<bit>`.
 - `Kernels/` — the image kernels (`SwapRedBlue`, `Bilinear`, `ResizeBilinear`,
   `WarpAffine`), each written once as a template over a backend `B`. The main
   loop processes `B::U32::lanes` pixels at a time and the remainder runs through
@@ -123,17 +124,18 @@ The array half, bottom up:
   backend: `Scalar.cpp`, `Baseline.cpp` (SSE2 on x86-64, NEON on arm64,
   SIMD128 on WebAssembly built with `-msimd128` and nothing on WebAssembly
   without it, where dispatch falls back to `Scalar`; the ISA the whole target
-  is compiled for) and `Avx2.cpp`, which alone is
-  compiled with `-mavx2 -mfma` / `/arch:AVX2`. `ArrayOps.cpp` holds the
+  is compiled for), `Avx2.cpp` (`-mavx2 -mfma` / `/arch:AVX2`) and `Avx512.cpp`
+  (`-mavx512*` / `/arch:AVX512`, math functions only), the only two files with
+  ISA flags of their own. `ArrayOps.cpp` holds the
   float-array primitives and reductions: memory-bound and auto-vectorized, so
   they need no backend and no dispatch. `MirroredCrop.cpp` is a byte copy that
   lives here purely to be built `-O3`.
-- `Dispatch/` — `Cpu.cpp` is CPUID feature detection (`hasAvx2Fma`,
-  always false off x86-64, wasm included), declared in the public `Cpu.h`;
+- `Dispatch/` — `Cpu.cpp` is CPUID feature detection (`hasAvx2Fma` and
+  `hasAvx512`, always false off x86-64, wasm included), declared in the public `Cpu.h`;
   `Dispatch/Cpu.h` only forwards to it for existing includes.
   `Dispatch.cpp` is the public entry points, each resolving its backend once
-  into a function pointer. That pointer is a deliberate, non-inlinable
-  boundary between baseline and AVX2 code.
+  into a function pointer; only the math functions go above AVX2. That pointer is
+  a deliberate, non-inlinable boundary between baseline and AVX2/AVX-512 code.
 - `Backends.h` — the per-backend entry points, and the one header where
   per-architecture conditionals are allowed. The public interface carries
   none.
@@ -145,7 +147,8 @@ Reasons are in the docs files listed in the index.
 - The CMake carries correctness rules; never relax them for an inconvenient build.
 - Optimization is forced in every configuration, with FP contraction off.
 - No IPO/LTO, whatever the enclosing project sets.
-- AVX2 flags go only per source, and only for a single-arch x86-64 target: the library's `Tu/Avx2.cpp` and files added with `esimd_target_avx2_sources`.
+- AVX2 and AVX-512 flags go only per source, and only for a single-arch x86-64 target: the library's `Tu/Avx2.cpp` and `Tu/Avx512.cpp`, and (AVX2 only) files added with `esimd_target_avx2_sources`.
+- Everything in `Backend/` and `Kernels/` headers sits in an anonymous namespace, and code an ISA file compiles calls no standard-library function templates (use `Backend/Bits.h`).
 - ESIMD stays out of shared precompiled headers.
 - Every kernel change keeps its test against the scalar oracle passing on every backend.
 - A new backend operation is added to `Scalar` first.
@@ -178,7 +181,7 @@ exception).
 
 ## Index
 
-- Changing CMake, compiler flags, the AVX2 translation unit or esimd_target_avx2_sources → `docs/claude/CMakeRules.md`
+- Changing CMake, compiler flags, the AVX2 or AVX-512 file, esimd_target_avx2_sources or linkage in backend and kernel headers → `docs/claude/CMakeRules.md`
 - Changing a kernel, a backend operation or the math functions → `docs/claude/Determinism.md`
 - Writing or changing tests or the benchmark → `docs/claude/Tests.md`
 - Changing or debugging CI lanes → `docs/claude/CI.md`

@@ -5,6 +5,10 @@
 namespace esimd::kernels
 {
 
+// Internal linkage on purpose; see Kernels/FindByte.h.
+namespace
+{
+
 // Inverse affine warp of a tightly-packed RGBA8 image: for each destination
 // pixel, map it back through the 2x3 row-major inverse matrix `m`
 // ([m0 m1 m2; m3 m4 m5]) to a source position, then bilinearly sample with edge
@@ -65,4 +69,5 @@ void warpAffineInverseImpl(const std::uint8_t* in,
     }
 }
 
+} // namespace
 } // namespace esimd::kernels

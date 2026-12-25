@@ -12,6 +12,10 @@
 namespace esimd::backend
 {
 
+// Internal linkage on purpose; see Kernels/FindByte.h.
+namespace
+{
+
 struct Avx2
 {
     // Thirty-two byte lanes (256-bit). Comparisons yield all-ones / all-zeros.
@@ -160,6 +164,7 @@ struct Avx2
     };
 };
 
+} // namespace
 } // namespace esimd::backend
 
 #endif

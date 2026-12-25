@@ -3,7 +3,6 @@
 #include "../Backend/Scalar.h"
 
 #include <bit>
-#include <initializer_list>
 #include <limits>
 
 // Elementwise exp, exp2, log, log2, sin, cos and tanh, each written once over a
@@ -29,6 +28,7 @@ namespace
 constexpr auto infinity = std::numeric_limits<float>::infinity();
 constexpr auto quietNaN = std::bit_cast<float>(0x7FC00000u);
 constexpr auto smallestNormal = std::numeric_limits<float>::min();
+constexpr auto signBit = std::numeric_limits<std::int32_t>::min();
 
 // exp(x) is finite up to the float below ln(FLT_MAX) and overflows from the
 // next one. Below expLowest the result is far under FLT_MIN and flushed.
@@ -77,12 +77,12 @@ struct Lanes
 
     // c[0] * x^n + ... + c[n], evaluated by Horner's rule in exactly this
     // order, one rounding per multiply and per add.
-    static F horner(F x, std::initializer_list<float> coefficients)
+    template <int N>
+    static F horner(F x, const float (&coefficients)[N])
     {
-        auto it = coefficients.begin();
-        auto sum = splat(*it);
-        for (++it; it != coefficients.end(); ++it)
-            sum = sum * x + splat(*it);
+        auto sum = splat(coefficients[0]);
+        for (auto k = 1; k < N; ++k)
+            sum = sum * x + splat(coefficients[k]);
         return sum;
     }
 
@@ -105,10 +105,7 @@ struct Lanes
         return F::select(aboveLow.lessThan(highest), aboveLow, highest);
     }
 
-    static I signOf(F x)
-    {
-        return x.bits() & splatInt(std::numeric_limits<std::int32_t>::min());
-    }
+    static I signOf(F x) { return x.bits() & splatInt(signBit); }
 
     static F abs(F x) { return F::fromBits(x.bits() & splatInt(0x7FFFFFFF)); }
 
@@ -327,7 +324,9 @@ struct SinCos
         auto hi = (x - j * L::splat(halfPi1)) - j * L::splat(halfPi2);
         auto lo = L::splat(0.f);
 
-        for (const auto chunk: {halfPi3, halfPi4, halfPi5})
+        constexpr float chunks[] = {halfPi3, halfPi4, halfPi5};
+
+        for (const auto chunk: chunks)
         {
             const auto product = j * L::splat(chunk);
             const auto difference = hi - product;

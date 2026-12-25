@@ -113,8 +113,8 @@ const ScanBackend& scanBackend() noexcept
 using MathFn = void (*)(const float*, float*, int);
 
 // The math functions share one selection too: a polynomial per element is
-// compute-bound, so the 8-lane AVX2 path is worth its dispatch (unlike the
-// memory-bound float-array primitives).
+// compute-bound, so the 8-lane AVX2 and 16-lane AVX-512 paths are worth their
+// dispatch (unlike the memory-bound float-array primitives).
 struct MathBackend
 {
     MathFn exp;
@@ -129,6 +129,16 @@ struct MathBackend
 MathBackend pickMathBackend() noexcept
 {
 #if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX512)
+    if (cpu::hasAvx512())
+        return {&backends::exp_avx512,
+                &backends::exp2_avx512,
+                &backends::log_avx512,
+                &backends::log2_avx512,
+                &backends::sin_avx512,
+                &backends::cos_avx512,
+                &backends::tanh_avx512};
+#endif
 #if defined(ESIMD_HAS_AVX2)
     if (cpu::hasAvx2Fma())
         return {&backends::exp_avx2,

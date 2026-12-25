@@ -5,6 +5,10 @@
 namespace esimd::kernels
 {
 
+// Internal linkage on purpose; see Kernels/FindByte.h.
+namespace
+{
+
 inline int clampi(int v, int lo, int hi)
 {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -34,4 +38,5 @@ void blendTaps(const std::uint8_t* p00,
     F4::storePixel(out, acc);
 }
 
+} // namespace
 } // namespace esimd::kernels

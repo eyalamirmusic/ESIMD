@@ -15,7 +15,11 @@ range (`cvttps` and NEON disagree outside it), and every NaN returned is the
 input passed through a select or a constant, never one produced by
 arithmetic (x86 and ARM give it different sign bits, and wasm leaves it
 nondeterministic). The `Wasm` backend has the same constraints: no relaxed
-SIMD, and `i32x4.trunc_sat` saturates like NEON. The test
+SIMD, and `i32x4.trunc_sat` saturates like NEON. So does the `Avx512` backend:
+no `rcp14`/`rsqrt14`, no `getexp`/`getmant`/`scalef`, no `min`/`max` and no FMA.
+Its comparisons return opmasks, which it widens to all-ones or all-zeros lanes
+(`movm_epi32`), because the kernels do integer arithmetic on masks; `select`
+converts back from the sign bits (`movepi32_mask`). The test
 `ESIMD/mathOracleMatchesRecordedBits` pins the scalar oracle's output bits as
 recorded on arm64, so a deliberate change to a math kernel must update those
 hashes.

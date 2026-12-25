@@ -5,6 +5,10 @@
 namespace esimd::kernels
 {
 
+// Internal linkage on purpose; see Kernels/FindByte.h.
+namespace
+{
+
 // Bilinear resize of a tightly-packed RGBA8 image, written once over a backend B
 // and run on every platform -- instantiating it with the Scalar backend makes it
 // the reference oracle. Half-pixel-center mapping with edge clamping (OpenCV
@@ -58,4 +62,5 @@ void resizeBilinearImpl(const std::uint8_t* in,
     }
 }
 
+} // namespace
 } // namespace esimd::kernels

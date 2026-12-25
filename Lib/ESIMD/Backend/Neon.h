@@ -11,6 +11,10 @@
 namespace esimd::backend
 {
 
+// Internal linkage on purpose; see Kernels/FindByte.h.
+namespace
+{
+
 struct Neon
 {
     // Sixteen byte lanes (128-bit). Comparisons yield all-ones / all-zeros.
@@ -181,6 +185,7 @@ struct Neon
     };
 };
 
+} // namespace
 } // namespace esimd::backend
 
 #endif

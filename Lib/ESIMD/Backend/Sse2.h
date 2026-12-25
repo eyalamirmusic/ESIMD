@@ -11,6 +11,10 @@
 namespace esimd::backend
 {
 
+// Internal linkage on purpose; see Kernels/FindByte.h.
+namespace
+{
+
 struct Sse2
 {
     // Sixteen byte lanes (128-bit). Comparisons yield all-ones / all-zeros.
@@ -187,6 +191,7 @@ struct Sse2
     };
 };
 
+} // namespace
 } // namespace esimd::backend
 
 #endif

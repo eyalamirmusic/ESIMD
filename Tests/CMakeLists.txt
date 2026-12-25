@@ -30,7 +30,11 @@ endif ()
 # A benchmark is only meaningful optimized, so force it -- but only outside
 # Debug: a Debug run is never representative, and skipping the call there keeps
 # esimd_force_optimization's directory-scoped /RTC1 strip off ESIMDTests, which
-# shares this directory and wants its Debug runtime checks intact.
+# shares this directory and wants its Debug runtime checks intact. The block keeps
+# the helper's edits to the other configurations' flags off ESIMDTests too; the
+# Debug ones pass through, since a multi-config generator needs them (D8016).
 if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
-    esimd_force_optimization(ESIMDBench)
+    block(PROPAGATE CMAKE_C_FLAGS_DEBUG CMAKE_CXX_FLAGS_DEBUG)
+        esimd_force_optimization(ESIMDBench)
+    endblock()
 endif ()
