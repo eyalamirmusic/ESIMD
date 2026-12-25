@@ -76,7 +76,10 @@ happens to be inconvenient:
   - A consumer's AVX2 file is only partly covered: the per-width inline
     namespaces keep the `Vector.h` types apart, but a standard-library function
     it compiles can still be shared with baseline files (clang-cl Debug does so
-    for one in `Tests/MixedWidthAvx2.cpp`).
+    for one in the AVX2 compile of `Tests/MixedWidthKernels.cpp`).
+    `KernelTiers.h` adds nothing shared: each tier's `exportKernel` takes a
+    different type, and the choosing templates sit in an inline namespace per
+    tier.
 - **One home for the AVX2 rule**: `Tu/Avx2.cpp` and a consumer's own AVX2 files
   share the condition (`esimd_target_supports_avx2`) and the per-source flags
   (`_esimd_add_avx2_sources`), so the two cannot drift. A consumer's files go
@@ -85,6 +88,20 @@ happens to be inconvenient:
   native object is out of reach of the link-time optimizer. Source properties
   are directory-scoped, so they are set with `TARGET_DIRECTORY` and absolute
   paths. `Tests/Avx2Source*.cpp` go through the public function.
+- **A consumer's kernel, compiled per tier**: `esimd_target_kernel_sources` adds
+  the source at the target's own settings and gives `esimd_target_avx2_sources` a
+  generated file that defines `ESIMD_COMPILING_AVX2_TIER` and includes the source,
+  since one target cannot compile a file under two sets of flags. The define, not
+  `__AVX2__`, tells `KernelTiers.h` the tier, so a build made entirely for AVX2
+  still has two distinct tiers. Where the target supports no AVX2 there is no
+  generated file, and without the PUBLIC `ESIMD_HAS_AVX2_KERNELS` the header never
+  refers to one, so nothing needs a stub. `ESIMD_HAS_AVX2` cannot serve: it
+  describes the `ESIMD` target, whose architectures may differ. A new tier needs a
+  generated file, a tag and a line in `RunnableKernels`, and nothing from the
+  consumer.
+- **`exportKernel` is a friend declared by `KernelFor`, not a template**: a
+  template would need its explicit specializations declared before the choosing
+  code uses them, which the consumer would have to do per tier.
 - **WebAssembly SIMD128 is target-wide, and PUBLIC**: the one exception to
   "ISA flags per source". The per-source rule protects a runtime-dispatched
   ISA from leaking into baseline code that must run on any CPU; wasm has no

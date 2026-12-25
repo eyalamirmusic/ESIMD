@@ -28,6 +28,17 @@ function(esimd_target_supports_avx2 target result)
     endif ()
 endfunction()
 
+function(_esimd_absolute_paths result)
+    set(paths)
+    foreach (path IN LISTS ARGN)
+        cmake_path(ABSOLUTE_PATH path
+                BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
+        list(APPEND paths "${path}")
+    endforeach ()
+
+    set(${result} "${paths}" PARENT_SCOPE)
+endfunction()
+
 # Adds sources compiled with an ISA flag above the target's baseline. The flag
 # must reach these files and no other, so they stay out of the unity blobs and
 # precompiled headers built at the target's baseline.
@@ -36,12 +47,7 @@ endfunction()
 # TARGET_DIRECTORY, and absolute paths so that both commands name the same file
 # when the target was created in another directory.
 function(_esimd_add_isa_sources target options)
-    set(sources)
-    foreach (source IN LISTS ARGN)
-        cmake_path(ABSOLUTE_PATH source
-                BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
-        list(APPEND sources "${source}")
-    endforeach ()
+    _esimd_absolute_paths(sources ${ARGN})
 
     target_sources(${target} PRIVATE ${sources})
     set_property(SOURCE ${sources} TARGET_DIRECTORY ${target}
@@ -97,4 +103,45 @@ function(esimd_target_avx2_sources target)
     endif ()
 
     _esimd_add_avx2_sources(${target} "${no_lto}" ${ARGN})
+endfunction()
+
+# esimd_target_kernel_sources(<target> <source>...)
+#
+# Compiles each source once per instruction set the target can carry: at the
+# target's own settings, and again wherever esimd_target_avx2_sources would add a
+# file. <ESIMD/KernelTiers.h> exports each compile and chooses at runtime.
+#
+# One target cannot compile one file under two sets of flags, so the second
+# compile is a generated file that includes the source. Properties set on the
+# source itself do not reach it; set them on the target.
+#
+# The definition is PUBLIC so that a target using these kernels through this one
+# chooses from the same tiers. It is not ESIMD_HAS_AVX2, which describes the ESIMD
+# target: the architectures of this one may differ.
+function(esimd_target_kernel_sources target)
+    _esimd_absolute_paths(sources ${ARGN})
+    target_sources(${target} PRIVATE ${sources})
+
+    esimd_target_supports_avx2(${target} supported)
+    if (NOT supported)
+        return()
+    endif ()
+
+    get_target_property(binary_dir ${target} BINARY_DIR)
+    set(avx2_sources)
+    foreach (source IN LISTS sources)
+        cmake_path(GET source STEM LAST_ONLY stem)
+        cmake_path(GET source EXTENSION LAST_ONLY extension)
+        string(SHA256 path_hash "${source}")
+        string(SUBSTRING "${path_hash}" 0 8 path_hash)
+
+        set(avx2_source
+                "${binary_dir}/esimd_kernels/${target}/${stem}-${path_hash}-avx2${extension}")
+        file(CONFIGURE OUTPUT "${avx2_source}" CONTENT
+                "#define ESIMD_COMPILING_AVX2_TIER\n#include \"@source@\"\n" @ONLY)
+        list(APPEND avx2_sources "${avx2_source}")
+    endforeach ()
+
+    esimd_target_avx2_sources(${target} ${avx2_sources})
+    target_compile_definitions(${target} PUBLIC ESIMD_HAS_AVX2_KERNELS=1)
 endfunction()

@@ -10,11 +10,14 @@ now fetches it through CPM like any other dependency.
 Everything is in `namespace esimd`. The target is `ESIMD`, the include root is
 `Lib/`, and the public headers are `<ESIMD/ESIMD.h>` (the array-at-a-time
 kernels), `<ESIMD/Ops.h>` (buffer-level helpers over them),
-`<ESIMD/Vector.h>` (the register-level vector types) and `<ESIMD/Cpu.h>` (the
-runtime checks for AVX2 with FMA and for AVX-512). `<ESIMD/Backends.h>` is internal: the
+`<ESIMD/Vector.h>` (the register-level vector types), `<ESIMD/KernelTiers.h>`
+(a consumer's kernels, compiled per tier and chosen at runtime) and
+`<ESIMD/Cpu.h>` (the runtime checks for AVX2 with FMA and for AVX-512).
+`<ESIMD/Backends.h>` is internal: the
 per-backend entry points the dispatcher, the tests and the benchmark call
-directly. The public CMake functions are `esimd_target_avx2_sources` and
-`esimd_target_supports_avx2` (`CMake/ESIMDAvx2.cmake`).
+directly. The public CMake functions are `esimd_target_kernel_sources` and the
+lower-level `esimd_target_avx2_sources` and `esimd_target_supports_avx2`
+(`CMake/ESIMDAvx2.cmake`).
 
 ## Two halves
 
@@ -34,6 +37,10 @@ Two halves with opposite compilation rules, and the distinction is the point:
   on SSE2, NEON, SIMD128 and scalar, 8 on AVX2, 16 on AVX-512) and `F64` (half
   as many doubles: 2, 4 and 8). They are not the backends' lane types below. An
   inline namespace per backend keeps two widths apart in one binary (`Tests/MixedWidth*`).
+  `KernelTiers.h` adds the runtime choice for a consumer's kernel: the source is
+  compiled per tier by `esimd_target_kernel_sources`, each compile exports a struct
+  of function pointers, and `widestKernel` picks by `hasAvx2Fma`. Its tiers are the
+  baseline and AVX2 only.
 
 ## The array half, bottom up
 

@@ -26,10 +26,10 @@ struct WidthKernels
     void (*transpose)(Sample* square) noexcept;
 };
 
-WidthKernels<float> baselineFloatKernels() noexcept;
-WidthKernels<double> baselineDoubleKernels() noexcept;
-
-WidthKernels<float> avx2FloatKernels() noexcept;
-WidthKernels<double> avx2DoubleKernels() noexcept;
+struct MixedWidthKernels
+{
+    WidthKernels<float> floats;
+    WidthKernels<double> doubles;
+};
 
 } // namespace esimd::tests

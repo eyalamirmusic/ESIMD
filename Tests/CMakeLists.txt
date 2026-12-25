@@ -6,15 +6,15 @@ nano_add_executable(ESIMDTests
         ESIMDTests.cpp
         Avx2SourceTests.cpp
         IsaTiers.cpp
-        MixedWidthBaseline.cpp
         MixedWidthTests.cpp
         TARGETS ESIMD ea_data_structures)
 
-esimd_target_avx2_sources(ESIMDTests Avx2Source.cpp MixedWidthAvx2.cpp)
+esimd_target_kernel_sources(ESIMDTests MixedWidthKernels.cpp)
+
+esimd_target_avx2_sources(ESIMDTests Avx2Source.cpp)
 esimd_target_supports_avx2(ESIMDTests _esimd_tests_have_avx2)
 if (NOT _esimd_tests_have_avx2)
-    target_sources(ESIMDTests PRIVATE
-            Avx2SourceFallback.cpp MixedWidthAvx2Fallback.cpp)
+    target_sources(ESIMDTests PRIVATE Avx2SourceFallback.cpp)
 endif ()
 
 add_executable(ESIMDBench ESIMDBench.cpp)
