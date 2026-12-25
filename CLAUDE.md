@@ -238,7 +238,9 @@ zero, sub-lane, exact multiples and odd remainders — and the dispatched entry
 points against the oracle again. An AVX2 case self-skips on a CPU without it.
 `ESIMD/vectorMatchesScalarLoop` and `ESIMD/doubleVectorMatchesScalarLoop`
 exercise `Vector.h` at the test target's own width, with exact small-integer
-values so a fused and an unfused multiply-add agree;
+values so a fused and an unfused multiply-add agree, as do
+`ESIMD/vectorFnmaAndSqrtMatchScalarLoop`, `ESIMD/vectorRearrangesLanes` and
+`ESIMD/vectorTransposes`, each one body run over both types;
 `ESIMD/doubleVectorKeepsDoublePrecision` fails if `F64` rounds to float.
 Under Emscripten the tests and the benchmark link with
 `-sALLOW_MEMORY_GROWTH=1`.

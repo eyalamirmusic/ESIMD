@@ -8,6 +8,7 @@
 #include <ea_data_structures/ea_data_structures.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -1369,6 +1370,135 @@ auto tVectorMatchesScalarLoop = test("ESIMD/vectorMatchesScalarLoop") = []
         check(staged[i] == 0.f);
 };
 
+template <typename Vector>
+using Lane = decltype(Vector {}.reduceAdd());
+
+template <typename Vector>
+using Lanes = std::array<Lane<Vector>, Vector::lanes>;
+
+template <typename Vector>
+Lanes<Vector> lanesOf(Vector vector)
+{
+    auto lanes = Lanes<Vector> {};
+    Vector::store(lanes.data(), vector);
+    return lanes;
+}
+
+// Distinct across every lane of every vector a test builds from it.
+template <typename Vector>
+Lanes<Vector> countingFrom(int first)
+{
+    auto lanes = Lanes<Vector> {};
+    for (std::size_t i = 0; i < lanes.size(); ++i)
+        lanes[i] = static_cast<Lane<Vector>>(first + static_cast<int>(i));
+    return lanes;
+}
+
+template <typename Vector>
+void checkFnmaAndSqrt()
+{
+    const auto a = countingFrom<Vector>(-3);
+    const auto b = countingFrom<Vector>(2);
+    const auto c = countingFrom<Vector>(40);
+
+    const auto x = Vector::load(a.data());
+    const auto y = Vector::load(b.data());
+    const auto z = Vector::load(c.data());
+    const auto fused = lanesOf(z.fnma(x, y));
+    const auto root = lanesOf(Vector::sqrt(y));
+    const auto exactRoot = lanesOf(Vector::sqrt(y * y));
+
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        check(fused[i] == c[i] - a[i] * b[i]);
+        check(root[i] == std::sqrt(b[i]));
+        check(exactRoot[i] == b[i]);
+    }
+}
+
+auto tVectorFnmaAndSqrtMatchScalarLoop =
+    test("ESIMD/vectorFnmaAndSqrtMatchScalarLoop") = []
+{
+    checkFnmaAndSqrt<esimd::F32>();
+    checkFnmaAndSqrt<esimd::F64>();
+};
+
+template <typename Vector>
+void checkRearrangements()
+{
+    constexpr auto lanes = std::size_t {Vector::lanes};
+    constexpr auto half = lanes / 2;
+    const auto a = countingFrom<Vector>(0);
+    const auto b = countingFrom<Vector>(Vector::lanes);
+
+    auto low = a, high = a, even = a, odd = a, reversed = a;
+    for (std::size_t i = 0; i < half; ++i)
+    {
+        low[2 * i] = a[i];
+        low[2 * i + 1] = b[i];
+        high[2 * i] = a[half + i];
+        high[2 * i + 1] = b[half + i];
+        even[i] = a[2 * i];
+        even[half + i] = b[2 * i];
+        odd[i] = a[2 * i + 1];
+        odd[half + i] = b[2 * i + 1];
+    }
+    for (std::size_t i = 0; i < lanes; ++i)
+        reversed[i] = a[lanes - 1 - i];
+
+    const auto x = Vector::load(a.data());
+    const auto y = Vector::load(b.data());
+    const auto packedLow = Vector::interleaveLow(x, y);
+    const auto packedHigh = Vector::interleaveHigh(x, y);
+    check(lanesOf(packedLow) == low);
+    check(lanesOf(packedHigh) == high);
+    check(lanesOf(Vector::deinterleaveEven(x, y)) == even);
+    check(lanesOf(Vector::deinterleaveOdd(x, y)) == odd);
+    check(lanesOf(x.reverse()) == reversed);
+
+    check(lanesOf(Vector::deinterleaveEven(packedLow, packedHigh)) == a);
+    check(lanesOf(Vector::deinterleaveOdd(packedLow, packedHigh)) == b);
+    check(lanesOf(x.reverse().reverse()) == a);
+}
+
+auto tVectorRearrangesLanes = test("ESIMD/vectorRearrangesLanes") = []
+{
+    checkRearrangements<esimd::F32>();
+    checkRearrangements<esimd::F64>();
+};
+
+template <typename Vector>
+void checkTranspose()
+{
+    constexpr auto lanes = std::size_t {Vector::lanes};
+
+    auto source = std::array<Lanes<Vector>, lanes> {};
+    auto rows = std::array<Vector, lanes> {};
+    for (std::size_t i = 0; i < lanes; ++i)
+    {
+        source[i] = countingFrom<Vector>(static_cast<int>(i) * Vector::lanes);
+        rows[i] = Vector::load(source[i].data());
+    }
+
+    esimd::transpose(rows);
+    for (std::size_t i = 0; i < lanes; ++i)
+    {
+        const auto row = lanesOf(rows[i]);
+        for (std::size_t j = 0; j < lanes; ++j)
+            check(row[j] == source[j][i]);
+    }
+
+    esimd::transpose(rows);
+    for (std::size_t i = 0; i < lanes; ++i)
+        check(lanesOf(rows[i]) == source[i]);
+}
+
+auto tVectorTransposes = test("ESIMD/vectorTransposes") = []
+{
+    checkTranspose<esimd::F32>();
+    checkTranspose<esimd::F64>();
+};
+
 auto tDoubleVectorMatchesScalarLoop =
     test("ESIMD/doubleVectorMatchesScalarLoop") = []
 {
@@ -1497,6 +1627,8 @@ auto tDoubleVectorKeepsDoublePrecision =
     const auto n = F64::broadcast(narrow);
     holds(n * n, narrow * narrow);
     holds(one.fma(n, n), 1.0 + narrow * narrow);
+    holds(one.fnma(n, n), 1.0 - narrow * narrow);
+    holds(F64::sqrt(n * n), narrow);
 
     check(x.reduceAdd() == F64::lanes * fine);
 
