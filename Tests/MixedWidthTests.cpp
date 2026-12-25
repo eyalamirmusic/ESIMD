@@ -1,11 +1,16 @@
 #include "IsaTiers.h"
 #include "MixedWidth.h"
 
+#include <ESIMD/KernelTiers.h>
+#include <ESIMD/Vector.h>
+
 #include <NanoTest/NanoTest.h>
 
+#include <algorithm>
 #include <vector>
 
 using namespace nano;
+using esimd::tests::MixedWidthKernels;
 
 namespace
 {
@@ -76,10 +81,19 @@ void checkKernels(const esimd::tests::WidthKernels<Sample>& kernels)
     checkTranspose(kernels);
 }
 
+void checkMixedWidth(const MixedWidthKernels& kernels)
+{
+    checkKernels(kernels.floats);
+    checkKernels(kernels.doubles);
+}
+
 auto tBaselineBesideAvx2 = test("ESIMD/vectorAtBaselineBesideAvx2") = []
 {
-    checkKernels(esimd::tests::baselineFloatKernels());
-    checkKernels(esimd::tests::baselineDoubleKernels());
+    const auto baseline = esimd::baselineKernel<MixedWidthKernels>();
+
+    check(baseline.floats.lanes == esimd::F32::lanes);
+    check(baseline.doubles.lanes == esimd::F64::lanes);
+    checkMixedWidth(baseline);
 };
 
 auto tAvx2BesideBaseline = test("ESIMD/vectorAtAvx2BesideBaseline") = []
@@ -87,8 +101,31 @@ auto tAvx2BesideBaseline = test("ESIMD/vectorAtAvx2BesideBaseline") = []
     if (!esimd::tests::canTestAvx2())
         return;
 
-    checkKernels(esimd::tests::avx2FloatKernels());
-    checkKernels(esimd::tests::avx2DoubleKernels());
+    const auto widest = esimd::widestKernel<MixedWidthKernels>();
+
+    // Wider than AVX2 only when the whole build is.
+    check(widest.floats.lanes == std::max(8, int {esimd::F32::lanes}));
+    check(widest.doubles.lanes == std::max(4, int {esimd::F64::lanes}));
+    checkMixedWidth(widest);
+};
+
+auto tRunnableKernels = test("ESIMD/runnableKernelsGoFromBaselineToWidest") = []
+{
+    const auto kernels = esimd::runnableKernels<MixedWidthKernels>();
+    const auto baseline = esimd::baselineKernel<MixedWidthKernels>();
+    const auto widest = esimd::widestKernel<MixedWidthKernels>();
+
+    check(kernels.size() == (esimd::tests::canTestAvx2() ? 2 : 1));
+    check(kernels.begin()->floats.sum == baseline.floats.sum);
+    check(kernels.widest().floats.sum == widest.floats.sum);
+
+    auto lanes = 0;
+    for (const auto& kernel: kernels)
+    {
+        check(kernel.floats.lanes >= lanes);
+        lanes = kernel.floats.lanes;
+        checkMixedWidth(kernel);
+    }
 };
 
 } // namespace

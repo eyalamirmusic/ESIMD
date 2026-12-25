@@ -21,11 +21,13 @@ values so a fused and an unfused multiply-add agree, as do
 `ESIMD/vectorFnmaAndSqrtMatchScalarLoop`, `ESIMD/vectorRearrangesLanes` and
 `ESIMD/vectorTransposes`, each one body run over both types;
 `ESIMD/doubleVectorKeepsDoublePrecision` fails if `F64` rounds to float.
-`Tests/MixedWidthTests.cpp` checks one set of `Vector.h` kernels compiled both at
-the baseline and for AVX2 in the same binary, each against scalar loops.
+`Tests/MixedWidthTests.cpp` checks one set of `Vector.h` kernels, added with
+`esimd_target_kernel_sources` and so compiled both at the baseline and for AVX2 in
+the same binary, each against scalar loops. It also checks which kernels
+`KernelTiers.h` offers: two where the AVX2 tests can run, one elsewhere.
 `Tests/Avx2SourceTests.cpp` calls a fused multiply-add in a file added with
-`esimd_target_avx2_sources` and checks that the result was fused. The AVX2 files
-of both have a `*Fallback.cpp` for targets that cannot take AVX2 sources.
+`esimd_target_avx2_sources` and checks that the result was fused. That file has
+a `*Fallback.cpp` for targets that cannot take AVX2 sources.
 Under Emscripten the tests and the benchmark link with
 `-sALLOW_MEMORY_GROWTH=1`.
 `Tests/ESIMDBench.cpp` times the scalar reference against the active backend

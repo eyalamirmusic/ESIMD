@@ -115,49 +115,32 @@ To work against a local checkout while developing both sides, pass
 
 ### Your own kernels at AVX2
 
-To run a kernel of your own at AVX2 where the CPU has it, put it in a source
-file of its own and add that file with `esimd_target_avx2_sources`. It is
-compiled for AVX2 and FMA; the rest of your target is not. A target that is not
-built for x86-64 alone (arm64, WebAssembly, an Apple universal build) gets
-nothing, and `esimd_target_supports_avx2` tells you so, so you can add another
-definition of the same function instead:
-
-```cmake
-esimd_target_avx2_sources(MyApp MixAvx2.cpp)
-
-esimd_target_supports_avx2(MyApp has_avx2)
-if (NOT has_avx2)
-    target_sources(MyApp PRIVATE MixAvx2Fallback.cpp)   # mixAvx2 calls mixBaseline
-endif ()
-```
-
-Choose at runtime with `esimd::cpu::hasAvx2Fma()`, which you can call on every
-platform; it is false where AVX2 cannot exist:
+Write a kernel of your own once, and ESIMD compiles it for each instruction set
+your target can carry and picks one at runtime. Describe it as a plain struct of
+function pointers and constants:
 
 ```cpp
-#include <ESIMD/Cpu.h>
-
-auto mix = esimd::cpu::hasAvx2Fma() ? &mixAvx2 : &mixBaseline;
-mix(out, in, count);
+// Mix.h
+struct Mix
+{
+    int lanes;
+    void (*add)(float* out, const float* in, int count) noexcept;
+};
 ```
 
-`esimd::cpu::hasAvx512()` is the same kind of check for AVX-512 (F, BW, DQ and
-VL). It reports capability only: it is also true on older Intel CPUs that lower
-their clock speed for AVX-512 code, where the library's own math functions stay
-on AVX2.
-
-Both files can use `ESIMD/Vector.h`, so a kernel can be written once against
-`lanes` and compiled at each width. `esimd::F32` and everything else in that
-header has a separate identity per instruction set, and the two never mix in the
-linked program. Put the shared kernel in a header, inside an unnamed namespace:
+Implement it with `ESIMD/Vector.h` in a source file of its own, and export it by
+defining `exportKernel` in `namespace esimd`:
 
 ```cpp
-// MixKernel.h, included only by Mix.cpp and MixAvx2.cpp
+// Mix.cpp
+#include "Mix.h"
+
+#include <ESIMD/KernelTiers.h>
 #include <ESIMD/Vector.h>
 
 namespace
 {
-void mixKernel(float* out, const float* in, int count)
+void add(float* out, const float* in, int count) noexcept
 {
     using esimd::F32;
 
@@ -171,20 +154,66 @@ void mixKernel(float* out, const float* in, int count)
 }
 } // namespace
 
-// Mix.cpp
-void mixBaseline(float* out, const float* in, int count) { mixKernel(out, in, count); }
-
-// MixAvx2.cpp
-void mixAvx2(float* out, const float* in, int count) { mixKernel(out, in, count); }
+namespace esimd
+{
+Mix exportKernel(KernelFor<Mix, ThisTier>) noexcept
+{
+    return {F32::lanes, &add};
+}
+} // namespace esimd
 ```
 
-The unnamed namespace is your part of the job: it gives each file its own copy of
-the kernel. Any other inline function or template that both files use exists once
+Name the file in CMake, instead of listing it among the target's other sources:
+
+```cmake
+target_link_libraries(MyApp PRIVATE ESIMD)
+esimd_target_kernel_sources(MyApp Mix.cpp)
+```
+
+Then ask for the kernel anywhere in the target, or in a target that links it:
+
+```cpp
+#include "Mix.h"
+
+#include <ESIMD/KernelTiers.h>
+
+const auto mix = esimd::widestKernel<Mix>();
+mix.add(out, in, count);
+```
+
+`Mix.cpp` is compiled at your target's own settings and, in a target built for
+x86-64 alone, once more for AVX2 and FMA. Everywhere else (arm64, WebAssembly, an
+Apple universal build) there is only the first compile, and the same code runs it.
+
+- `widestKernel<Mix>()` is the widest one this CPU can run.
+- `baselineKernel<Mix>()` is the one compiled at your target's own settings.
+- `runnableKernels<Mix>()` holds every one this CPU can run, narrowest to widest,
+  to loop over in a test or to choose from by a rule of your own.
+
+All three are `noexcept` and do not allocate, so they can be called first from a
+realtime thread. The struct has to be default-constructible and copyable. Compile
+definitions the kernel needs go on the target: properties set on `Mix.cpp` itself
+do not reach the AVX2 compile.
+
+`esimd::F32` and everything else in `Vector.h` has a separate identity per
+instruction set, and the two never mix in the linked program. The unnamed
+namespace is your part of the job: it gives each compile its own copy of the
+kernel. Any other inline function or template that both compiles use exists once
 in the program, and the copy that is kept may be the AVX2 one, which crashes on a
 CPU without AVX2. That includes small standard library calls such as
 `std::max<float>`, so keep the kernel to `Vector.h`, plain loops and helpers of
-its own. For the same reason, do not pass `esimd` vectors between the two files:
-their public functions take pointers and counts.
+its own. For the same reason, do not pass `esimd` vectors in or out of the
+kernel file: the functions it exports take pointers and counts.
+
+For a file that is written for AVX2 only, such as one using intrinsics,
+`esimd_target_avx2_sources(MyApp MixAvx2.cpp)` adds it compiled for AVX2 and FMA,
+or adds nothing where the target cannot carry it.
+`esimd_target_supports_avx2(MyApp has_avx2)` tells you which, and
+`esimd::cpu::hasAvx2Fma()` in `ESIMD/Cpu.h` is the runtime check, callable on
+every platform. `esimd::cpu::hasAvx512()` is the same kind of check for AVX-512
+(F, BW, DQ and VL). It reports capability only: it is also true on older Intel
+CPUs that lower their clock speed for AVX-512 code, where the library's own math
+functions stay on AVX2.
 
 ### Options
 
@@ -234,6 +263,7 @@ Lib/ESIMD/
   ByteClass.h   The byte-set descriptor the scans take
   Ops.h         Buffer-level helpers over it
   Vector.h      The register-level vector types (F32, F64)
+  KernelTiers.h Your own kernels, per instruction set and chosen at runtime
   Cpu.h         The runtime checks for AVX2 with FMA and for AVX-512
   Backends.h    Per-backend entry points (internal; the tests and bench use it)
   Backend/      Scalar, SSE2, AVX2, NEON and WebAssembly SIMD128 lane types
@@ -246,7 +276,7 @@ Lib/ESIMD/
 Tests/
   ESIMDTests.cpp   Every backend against the scalar oracle
   Avx2Source*      A consumer's AVX2 source file, end to end
-  MixedWidth*      Vector.h at the baseline and at AVX2 in one binary
+  MixedWidth*      A consumer's kernel at the baseline and at AVX2 in one binary
   ESIMDBench.cpp   Scalar reference against the active backend
 ```
 

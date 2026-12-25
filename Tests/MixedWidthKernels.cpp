@@ -1,7 +1,6 @@
-#pragma once
-
 #include "MixedWidth.h"
 
+#include <ESIMD/KernelTiers.h>
 #include <ESIMD/Vector.h>
 
 #include <array>
@@ -9,7 +8,7 @@
 namespace esimd::tests
 {
 
-// Unnamed so that each including file owns its copy, compiled at its own width.
+// Unnamed so that each compile of this file owns its copy, at its own width.
 namespace
 {
 
@@ -112,3 +111,15 @@ WidthKernels<Sample> makeWidthKernels() noexcept
 } // namespace
 
 } // namespace esimd::tests
+
+namespace esimd
+{
+
+tests::MixedWidthKernels
+    exportKernel(KernelFor<tests::MixedWidthKernels, ThisTier>) noexcept
+{
+    return {tests::makeWidthKernels<F32, float>(),
+            tests::makeWidthKernels<F64, double>()};
+}
+
+} // namespace esimd

@@ -31,7 +31,7 @@ Claude keeps `ESIMD_UNITY_BUILD` off.
 
 Under `Lib/ESIMD/`:
 
-- `ESIMD.h`, `Ops.h`, `Vector.h`, `Cpu.h` — the public headers. `Backends.h` is internal.
+- `ESIMD.h`, `Ops.h`, `Vector.h`, `KernelTiers.h`, `Cpu.h` — the public headers. `Backends.h` is internal.
 - `Backend/` — the lane types per ISA. `Scalar` is the reference and the test oracle.
 - `Kernels/` — each kernel, written once as a template over a backend.
 - `Tu/` — one translation unit per ISA.
@@ -46,7 +46,7 @@ Reasons are in the docs files listed in the index.
 - The CMake carries correctness rules; never relax them for an inconvenient build.
 - Optimization is forced in every configuration, with FP contraction off.
 - No IPO/LTO, whatever the enclosing project sets.
-- AVX2 and AVX-512 flags go only per source, and only for a single-arch x86-64 target: the library's `Tu/Avx2.cpp` and `Tu/Avx512.cpp`, and (AVX2 only) files added with `esimd_target_avx2_sources`.
+- AVX2 and AVX-512 flags go only per source, and only for a single-arch x86-64 target: the library's `Tu/Avx2.cpp` and `Tu/Avx512.cpp`, and (AVX2 only) files added with `esimd_target_avx2_sources` or `esimd_target_kernel_sources`.
 - Everything in `Backend/` and `Kernels/` headers sits in an anonymous namespace, and code an ISA file compiles calls no standard-library function templates (use `Backend/Bits.h`).
 - ESIMD stays out of shared precompiled headers.
 - Every kernel change keeps its test against the scalar oracle passing on every backend.
