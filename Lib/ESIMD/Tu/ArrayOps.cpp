@@ -12,50 +12,104 @@
 //
 // multiplyAdd is intentionally non-fused (the module is built -ffp-contract=off),
 // keeping it consistent with the bit-exact image kernels.
+//
+// A vectorized loop starts with a runtime overlap check, and compilers send an
+// input that equals `out` to the scalar loop. So each overload of `map` first
+// rewrites equal pointers as one, leaving the check only pointers that differ.
+// A partial overlap still fails the check and runs in element order. The index
+// is pointer-wide because cl sign-extends an int one on every pass.
 namespace esimd
 {
+namespace
+{
+
+template <class Op>
+void map(Op op, const float* a, float* out, int count)
+{
+    if (a == out)
+        for (std::ptrdiff_t i = 0; i < count; ++i)
+            out[i] = op(out[i]);
+    else
+        for (std::ptrdiff_t i = 0; i < count; ++i)
+            out[i] = op(a[i]);
+}
+
+template <class Op>
+void map(Op op, const float* a, const float* b, float* out, int count)
+{
+    if (a == b)
+        map([op](float x) { return op(x, x); }, a, out, count);
+    else if (a == out)
+        for (std::ptrdiff_t i = 0; i < count; ++i)
+            out[i] = op(out[i], b[i]);
+    else if (b == out)
+        for (std::ptrdiff_t i = 0; i < count; ++i)
+            out[i] = op(a[i], out[i]);
+    else
+        for (std::ptrdiff_t i = 0; i < count; ++i)
+            out[i] = op(a[i], b[i]);
+}
+
+template <class Op>
+void map(
+    Op op, const float* a, const float* b, const float* c, float* out, int count)
+{
+    if (a == b)
+        map([op](float x, float z) { return op(x, x, z); }, a, c, out, count);
+    else if (a == c)
+        map([op](float x, float y) { return op(x, y, x); }, a, b, out, count);
+    else if (b == c)
+        map([op](float x, float y) { return op(x, y, y); }, a, b, out, count);
+    else if (a == out)
+        for (std::ptrdiff_t i = 0; i < count; ++i)
+            out[i] = op(out[i], b[i], c[i]);
+    else if (b == out)
+        for (std::ptrdiff_t i = 0; i < count; ++i)
+            out[i] = op(a[i], out[i], c[i]);
+    else if (c == out)
+        for (std::ptrdiff_t i = 0; i < count; ++i)
+            out[i] = op(a[i], b[i], out[i]);
+    else
+        for (std::ptrdiff_t i = 0; i < count; ++i)
+            out[i] = op(a[i], b[i], c[i]);
+}
+
+} // namespace
 
 void add(const float* a, const float* b, float* out, int count)
 {
-    for (int i = 0; i < count; ++i)
-        out[i] = a[i] + b[i];
+    map([](float x, float y) { return x + y; }, a, b, out, count);
 }
 
 void subtract(const float* a, const float* b, float* out, int count)
 {
-    for (int i = 0; i < count; ++i)
-        out[i] = a[i] - b[i];
+    map([](float x, float y) { return x - y; }, a, b, out, count);
 }
 
 void multiply(const float* a, const float* b, float* out, int count)
 {
-    for (int i = 0; i < count; ++i)
-        out[i] = a[i] * b[i];
+    map([](float x, float y) { return x * y; }, a, b, out, count);
 }
 
 void multiplyByScalar(const float* a, float scalar, float* out, int count)
 {
-    for (int i = 0; i < count; ++i)
-        out[i] = a[i] * scalar;
+    map([scalar](float x) { return x * scalar; }, a, out, count);
 }
 
 void multiplyAdd(
     const float* a, const float* b, const float* c, float* out, int count)
 {
-    for (int i = 0; i < count; ++i)
-        out[i] = a[i] * b[i] + c[i];
+    map([](float x, float y, float z) { return x * y + z; }, a, b, c, out, count);
 }
 
 void multiplyAdd(const float* a, float b, const float* c, float* out, int count)
 {
-    for (int i = 0; i < count; ++i)
-        out[i] = a[i] * b + c[i];
+    map([b](float x, float z) { return x * b + z; }, a, c, out, count);
 }
 
 void lerp(const float* a, const float* b, float t, float* out, int count)
 {
-    for (int i = 0; i < count; ++i)
-        out[i] = a[i] + t * (b[i] - a[i]);
+    map([t](float x, float y) { return x + t * (y - x); }, a, b, out, count);
 }
 
 // The reductions below keep four independent accumulators in a fixed

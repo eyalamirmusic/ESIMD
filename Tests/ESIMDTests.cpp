@@ -577,6 +577,117 @@ auto tArrayLerpMatchesReference = test("ESIMD/arrayLerpMatchesReference") = []
         check(out[i] == a[i] + 0.25f * (b[i] - a[i]));
 };
 
+namespace
+{
+struct ArrayOp
+{
+    int inputs;
+    void (*run)(const std::array<const float*, 3>& in, float* out, int count);
+};
+
+const ArrayOp kArrayOps[] = {
+    {2, [](auto& in, auto* out, int n) { esimd::add(in[0], in[1], out, n); }},
+    {2, [](auto& in, auto* out, int n) { esimd::subtract(in[0], in[1], out, n); }},
+    {2, [](auto& in, auto* out, int n) { esimd::multiply(in[0], in[1], out, n); }},
+    {1,
+     [](auto& in, auto* out, int n)
+     { esimd::multiplyByScalar(in[0], 0.7071f, out, n); }},
+    {3,
+     [](auto& in, auto* out, int n)
+     { esimd::multiplyAdd(in[0], in[1], in[2], out, n); }},
+    {2,
+     [](auto& in, auto* out, int n)
+     { esimd::multiplyAdd(in[0], 0.7071f, in[1], out, n); }},
+    {2, [](auto& in, auto* out, int n) { esimd::lerp(in[0], in[1], 0.3f, out, n); }},
+};
+
+constexpr int kArrayOpCounts[] = {
+    0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 1000};
+
+// Values that round in every operation, so a fused result would differ.
+EA::Vector<float> roundingValues(int count, int seed)
+{
+    auto v = EA::Vector<float>(count);
+    for (int i = 0; i < count; ++i)
+        v[i] = static_cast<float>((i * 7919 + seed * 104729) % 20011 - 10005) / 97.f;
+    return v;
+}
+
+bool sameBits(const EA::Vector<float>& a, const EA::Vector<float>& b)
+{
+    return a.size() == b.size()
+           && std::memcmp(a.data(), b.data(), sizeof(float) * a.size()) == 0;
+}
+} // namespace
+
+// Every choice of inputs that are also the output, at aligned and unaligned
+// starts. Comparing the whole buffer also catches a write outside the range.
+auto tArrayOpsInPlaceMatchSeparateOutput =
+    test("ESIMD/arrayOpsInPlaceMatchSeparateOutput") = []
+{
+    for (const auto& op: kArrayOps)
+        for (auto count: kArrayOpCounts)
+            for (auto start: {0, 1, 2, 3})
+                for (auto inPlace = 1; inPlace < 1 << op.inputs; ++inPlace)
+                {
+                    const auto size = start + count + 4;
+                    const auto original = roundingValues(size, 0);
+                    const EA::Vector<float> others[] = {roundingValues(size, 1),
+                                                        roundingValues(size, 2),
+                                                        roundingValues(size, 3)};
+                    auto got = original;
+                    auto expected = original;
+                    auto aliased = std::array<const float*, 3> {};
+                    auto separate = std::array<const float*, 3> {};
+
+                    for (auto input = 0; input < op.inputs; ++input)
+                    {
+                        const auto isOutput = (inPlace >> input & 1) != 0;
+                        const auto* other = others[input].data() + start;
+                        aliased[input] = isOutput ? got.data() + start : other;
+                        separate[input] = isOutput ? original.data() + start : other;
+                    }
+
+                    op.run(aliased, got.data() + start, count);
+                    op.run(separate, expected.data() + start, count);
+                    check(sameBits(got, expected));
+                }
+};
+
+// The oracle runs the same layout one element at a time, which fixes the order
+// that a partial overlap depends on.
+auto tArrayOpsPartialOverlapRunsInOrder =
+    test("ESIMD/arrayOpsPartialOverlapRunsInOrder") = []
+{
+    constexpr auto margin = 32;
+    constexpr int offsets[] = {-17, -5, -4, -1, 0, 1, 3, 4, 16};
+
+    for (const auto& op: kArrayOps)
+        for (auto count: {5, 16, 33, 100})
+            for (auto first: offsets)
+                for (auto second: offsets)
+                {
+                    const auto original = roundingValues(count + 2 * margin, 0);
+                    const auto third = roundingValues(count, 1);
+                    auto got = original;
+                    auto expected = original;
+
+                    const auto run = [&](EA::Vector<float>& buffer, int from, int n)
+                    {
+                        auto* out = buffer.data() + margin + from;
+                        op.run({out + first, out + second, third.data() + from},
+                               out,
+                               n);
+                    };
+
+                    run(got, 0, count);
+                    for (auto i = 0; i < count; ++i)
+                        run(expected, i, 1);
+
+                    check(sameBits(got, expected));
+                }
+};
+
 // Integer-valued data keeps the double accumulation exact regardless of the
 // four-lane interleave, so the comparison against a sequential sum is exact.
 auto tArraySumOfSquaresMatchesReference =
@@ -1176,12 +1287,6 @@ Floats run(MathFn fn, const Floats& in)
     auto out = Floats(in.size());
     fn(in.data(), out.data(), in.size());
     return out;
-}
-
-bool sameBits(const Floats& a, const Floats& b)
-{
-    return a.size() == b.size()
-           && std::memcmp(a.data(), b.data(), sizeof(float) * a.size()) == 0;
 }
 
 // Element counts straddling every lane width (4, 8 and 16), the scalar tail and

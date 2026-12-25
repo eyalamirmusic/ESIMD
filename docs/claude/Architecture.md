@@ -73,7 +73,9 @@ Two halves with opposite compilation rules, and the distinction is the point:
   (`-mavx512*` / `/arch:AVX512`, math functions only), the only two files with
   ISA flags of their own. `ArrayOps.cpp` holds the
   float-array primitives and reductions: memory-bound and auto-vectorized, so
-  they need no backend and no dispatch. `MirroredCrop.cpp` is a byte copy that
+  they need no backend and no dispatch. Its `map` overloads give an input that
+  is also the output a loop of its own, because the compilers' overlap check
+  would otherwise run it scalar. `MirroredCrop.cpp` is a byte copy that
   lives here purely to be built `-O3`.
 - `Dispatch/` — `Cpu.cpp` is CPUID feature detection (`hasAvx2Fma` and
   `hasAvx512`, always false off x86-64, wasm included), declared in the public `Cpu.h`;

@@ -19,6 +19,10 @@ made-up feature sets, so it runs on every machine.
 double precision. `fastSin` and `fastCos` also have an absolute bound there: a
 result inside it is not held to the ULP bound. The bounds in `ESIMD.h` come from
 a sweep over every float, so rerun one after changing a kernel.
+`ESIMD/arrayOpsInPlaceMatchSeparateOutput` runs every float-array primitive with
+each choice of inputs that are also the output, and
+`ESIMD/arrayOpsPartialOverlapRunsInOrder` checks shifted overlaps against the
+same call made one element at a time.
 `ESIMD/vectorMatchesScalarLoop` and `ESIMD/doubleVectorMatchesScalarLoop`
 exercise `Vector.h` at the test target's own width, with exact small-integer
 values so a fused and an unfused multiply-add agree, as do
