@@ -93,16 +93,20 @@ struct Sse2
         static constexpr int lanes = 4;
     };
 
-    // The four channels of one RGBA pixel held as floats (128-bit).
+    static int floorToInt(float x) { return static_cast<int>(std::floor(x)); }
+
+    // One RGBA pixel, its four channels held as floats (128-bit).
     struct F4
     {
         F4 operator+(F4 o) const { return {_mm_add_ps(v, o.v)}; }
+        F4 operator-(F4 o) const { return {_mm_sub_ps(v, o.v)}; }
         F4 operator*(F4 o) const { return {_mm_mul_ps(v, o.v)}; }
 
         static F4 broadcast(float x) { return {_mm_set1_ps(x)}; }
+        static F4 broadcastPerPixel(float x) { return broadcast(x); }
 
         // Load four packed bytes (one RGBA pixel) and widen to four floats.
-        static F4 loadPixel(const std::uint8_t* p)
+        static F4 loadPixels(const std::uint8_t* p)
         {
             int packed;
             std::memcpy(&packed, p, 4);
@@ -115,7 +119,7 @@ struct Sse2
 
         // Round each (non-negative) lane with truncate(v + 0.5f), the rule Scalar
         // sets, saturate to [0, 255], and store the four bytes.
-        static void storePixel(std::uint8_t* out, F4 a)
+        static void storePixels(std::uint8_t* out, F4 a)
         {
             const auto rounded =
                 _mm_cvttps_epi32(_mm_add_ps(a.v, _mm_set1_ps(0.5f)));
@@ -126,6 +130,7 @@ struct Sse2
         }
 
         __m128 v;
+        static constexpr int pixels = 1;
     };
 
     // Four signed 32-bit lanes (128-bit), the integer companion of F32.

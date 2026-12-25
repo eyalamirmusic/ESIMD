@@ -47,8 +47,9 @@ Two halves with opposite compilation rules, and the distinction is the point:
 - `Common.h` — the shared standard-library includes.
 - `Backend/` — `Scalar`, `Sse2`, `Avx2`, `Neon` and `Wasm` (SIMD128): each a
   struct of lane types (`U8`, `U32`, and `F32` with its integer companion
-  `I32`) with the same operation set. All of them but `Avx2` also have `F4`, one
-  pixel's four channels, which the resize and warp are written over. `Scalar` is
+  `I32`) with the same operation set. All of them but `Avx2` also have
+  `floorToInt` and `F4`, a group of `F4::pixels` pixels (one in each of them) with
+  four channels each, which the resize and warp are written over. `Scalar` is
   the reference the
   SIMD backends mirror lane-for-lane and the oracle the tests validate against.
   `Wasm` uses standard SIMD128 only, never relaxed SIMD, whose results are
@@ -58,7 +59,8 @@ Two halves with opposite compilation rules, and the distinction is the point:
   `WarpAffine`), each written once as a template over a backend `B`.
   `SwapRedBlue` processes `B::U32::lanes` pixels at a time and runs the remainder
   through `Scalar`, which keeps every backend bit-identical to the oracle. The
-  resize and the warp go pixel by pixel, blending each one through `B::F4`.
+  resize and the warp locate each pixel's taps in scalar code, blend
+  `B::F4::pixels` pixels at a time and also finish the remainder through `Scalar`.
   `FindByte.h` holds the byte scans and `Math.h` the elementwise math
   functions (`exp`, `exp2`, `log`, `log2`, `sin`, `cos`, `tanh`) over `F32`.
 - `Tu/` — one translation unit per ISA, instantiating the kernels for its

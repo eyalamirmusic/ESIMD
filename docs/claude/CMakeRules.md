@@ -66,8 +66,9 @@ happens to be inconvenient:
   - Standard-library function templates cannot be made internal, so code an ISA
     file compiles does not call them; `Backend/Bits.h` has `bitCast`,
     `countTrailingZeros` and `countSetBits` instead. `std::floor` remains
-    in the resize and warp path, which no ISA file instantiates: replace it
-    before adding one of those kernels to an ISA file. `std::popcount` remains
+    behind `floorToInt` in the `Scalar`, `Sse2`, `Neon` and `Wasm` backends,
+    which no ISA file instantiates it from: a backend for an ISA file implements
+    `floorToInt` without it. `std::popcount` remains
     for cl without AVX2, and `std::bit_cast` inside a constexpr.
   - To check, list the external, defined function symbols of the two ISA
     objects (`dumpbin /symbols`, `nm --defined-only --extern-only`, or `nm -gU`

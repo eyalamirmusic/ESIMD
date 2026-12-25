@@ -89,16 +89,20 @@ struct Neon
         static constexpr int lanes = 4;
     };
 
-    // The four channels of one RGBA pixel held as floats (128-bit).
+    static int floorToInt(float x) { return static_cast<int>(std::floor(x)); }
+
+    // One RGBA pixel, its four channels held as floats (128-bit).
     struct F4
     {
         F4 operator+(F4 o) const { return {vaddq_f32(v, o.v)}; }
+        F4 operator-(F4 o) const { return {vsubq_f32(v, o.v)}; }
         F4 operator*(F4 o) const { return {vmulq_f32(v, o.v)}; }
 
         static F4 broadcast(float x) { return {vdupq_n_f32(x)}; }
+        static F4 broadcastPerPixel(float x) { return broadcast(x); }
 
         // Load four packed bytes (one RGBA pixel) and widen to four floats.
-        static F4 loadPixel(const std::uint8_t* p)
+        static F4 loadPixels(const std::uint8_t* p)
         {
             std::uint32_t packed;
             std::memcpy(&packed, p, 4);
@@ -109,7 +113,7 @@ struct Neon
 
         // Round each (non-negative) lane with truncate(v + 0.5f), the rule Scalar
         // sets, saturate to [0, 255], and store the four bytes.
-        static void storePixel(std::uint8_t* out, F4 a)
+        static void storePixels(std::uint8_t* out, F4 a)
         {
             const auto rounded = vcvtq_s32_f32(vaddq_f32(a.v, vdupq_n_f32(0.5f)));
             const auto words = vqmovun_s32(rounded);
@@ -119,6 +123,7 @@ struct Neon
         }
 
         float32x4_t v;
+        static constexpr int pixels = 1;
     };
 
     // Four signed 32-bit lanes (128-bit), the integer companion of F32.
