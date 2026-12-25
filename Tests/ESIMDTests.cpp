@@ -1,4 +1,5 @@
 #include <ESIMD/Backends.h>
+#include <ESIMD/Dispatch/CpuFeatures.h>
 #include <ESIMD/Ops.h>
 #include <ESIMD/Vector.h>
 
@@ -1157,6 +1158,32 @@ auto tAvx512MathMatchesScalar = test("ESIMD/avx512MathMatchesScalar") = []
     checkAgainst(&cos_scalar, &cos_avx512);
     checkAgainst(&tanh_scalar, &tanh_avx512);
 #endif
+};
+
+auto tAvx512DispatchNeedsFullClock = test("ESIMD/avx512DispatchNeedsFullClock") = []
+{
+    using namespace esimd::cpu;
+
+    const auto skylakeX = Features {.fma = true,
+                                    .avx2 = true,
+                                    .avx512f = true,
+                                    .avx512bw = true,
+                                    .avx512dq = true,
+                                    .avx512vl = true,
+                                    .osSavesYmm = true,
+                                    .osSavesZmmAndOpmask = true};
+    check(supportsAvx512(skylakeX));
+    check(!runsAvx512AtFullClock(skylakeX));
+
+    auto iceLake = skylakeX;
+    iceLake.avx512vbmi2 = true;
+    check(supportsAvx512(iceLake));
+    check(runsAvx512AtFullClock(iceLake));
+
+    auto iceLakeWithoutOsSupport = iceLake;
+    iceLakeWithoutOsSupport.osSavesZmmAndOpmask = false;
+    check(!supportsAvx512(iceLakeWithoutOsSupport));
+    check(!runsAvx512AtFullClock(iceLakeWithoutOsSupport));
 };
 
 // The scalar oracle's bits for a fixed input set, recorded on arm64. Every

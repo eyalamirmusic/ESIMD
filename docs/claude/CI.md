@@ -17,9 +17,13 @@ Intel SDE, because a runner may lack AVX-512. They set `CMAKE_SYSTEM_NAME` so
 that CMake cross-compiles and ctest goes through SDE as the
 `CMAKE_CROSSCOMPILING_EMULATOR`, with one `ESIMDTests` entry as on WebAssembly,
 and `CMAKE_SYSTEM_PROCESSOR`, without which the library would have no
-`Avx2.cpp` or `Avx512.cpp`. SDE emulates a Skylake-X server (`-skx`), which has
-every feature `hasAvx512` asks for, so these three lanes are the ones sure to
-run the library's AVX-512 math functions. The other x64 lanes compile
+`Avx2.cpp` or `Avx512.cpp`. The two Linux ones emulate an Ice Lake server
+(`-icx`), where the dispatcher picks the AVX-512 math functions. The Windows one
+emulates Skylake-X (`-skx`), which has every feature `hasAvx512` asks for but
+which the dispatcher declines (see `CMakeRules.md`): the public functions run on
+AVX2 there, while `ESIMD/avx512MathMatchesScalar` still calls the AVX-512 ones
+directly. So these three lanes are the ones sure to run the library's AVX-512
+math functions, and only the Linux two reach them by dispatch. The other x64 lanes compile
 `Avx512.cpp` too, but its test skips silently unless the runner's CPU happens to
 have AVX-512; that includes the only x64 clang-cl lane. The macOS, ARM64 and
 WebAssembly lanes do not build the file. Two WebAssembly

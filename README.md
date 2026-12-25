@@ -26,7 +26,8 @@ It has two halves:
   exact on every one of them.
 - **Math functions** (`ESIMD/ESIMD.h`). `exp`, `exp2`, `log`, `log2`, `sin`,
   `cos` and `tanh` over float arrays, with the same runtime dispatch, plus
-  AVX-512 where the CPU has it, and bit-identical on every backend and architecture (see below).
+  AVX-512 on CPUs that run it at full clock speed (Intel Ice Lake and later, AMD
+  Zen 4 and later), and bit-identical on every backend and architecture (see below).
 - **Register-level vector types** (`ESIMD/Vector.h`). `esimd::F32` (floats) and
   `esimd::F64` (doubles) wrap one register of whatever width the translation
   unit is compiled for: 4 floats or 2 doubles on SSE2, NEON, SIMD128 and
@@ -140,7 +141,9 @@ mix(out, in, count);
 ```
 
 `esimd::cpu::hasAvx512()` is the same kind of check for AVX-512 (F, BW, DQ and
-VL).
+VL). It reports capability only: it is also true on older Intel CPUs that lower
+their clock speed for AVX-512 code, where the library's own math functions stay
+on AVX2.
 
 Both files can use `ESIMD/Vector.h`, so a kernel can be written once against
 `lanes` and compiled at each width. `esimd::F32` and everything else in that

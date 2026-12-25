@@ -90,7 +90,7 @@ jobs:
               -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
               "-DCMAKE_CXX_FLAGS=-march=x86-64-v4 -ffp-contract=off"
               -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=x86_64
-              "-DCMAKE_CROSSCOMPILING_EMULATOR=$SDE_PATH/sde64;-skx;--"
+              "-DCMAKE_CROSSCOMPILING_EMULATOR=$SDE_PATH/sde64;-icx;--"
           - name: Linux Clang AVX-512
             os: ubuntu-latest
             cache-key: avx512-linux-clang
@@ -99,7 +99,7 @@ jobs:
               -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
               "-DCMAKE_CXX_FLAGS=-march=x86-64-v4 -ffp-contract=off"
               -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=x86_64
-              "-DCMAKE_CROSSCOMPILING_EMULATOR=$SDE_PATH/sde64;-skx;--"
+              "-DCMAKE_CROSSCOMPILING_EMULATOR=$SDE_PATH/sde64;-icx;--"
           - name: Windows MSVC AVX-512
             os: windows-latest
             cache-key: avx512-windows-msvc-x64
