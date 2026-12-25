@@ -14,6 +14,10 @@
 namespace esimd::backend
 {
 
+// Internal linkage on purpose; see Kernels/FindByte.h.
+namespace
+{
+
 struct Wasm
 {
     // Sixteen byte lanes (128-bit). Comparisons yield all-ones / all-zeros.
@@ -164,6 +168,7 @@ struct Wasm
     };
 };
 
+} // namespace
 } // namespace esimd::backend
 
 #endif

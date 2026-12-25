@@ -25,8 +25,8 @@ It has two halves:
   Same dispatch as the image kernels (SSE2 / AVX2 / NEON / SIMD128 / scalar), and
   exact on every one of them.
 - **Math functions** (`ESIMD/ESIMD.h`). `exp`, `exp2`, `log`, `log2`, `sin`,
-  `cos` and `tanh` over float arrays, with the same runtime dispatch, and
-  bit-identical on every backend and architecture (see below).
+  `cos` and `tanh` over float arrays, with the same runtime dispatch, plus
+  AVX-512 where the CPU has it, and bit-identical on every backend and architecture (see below).
 - **Register-level vector types** (`ESIMD/Vector.h`). `esimd::F32` (floats) and
   `esimd::F64` (doubles) wrap one register of whatever width the translation
   unit is compiled for: 4 floats or 2 doubles on SSE2, NEON, SIMD128 and
@@ -139,6 +139,9 @@ auto mix = esimd::cpu::hasAvx2Fma() ? &mixAvx2 : &mixBaseline;
 mix(out, in, count);
 ```
 
+`esimd::cpu::hasAvx512()` is the same kind of check for AVX-512 (F, BW, DQ and
+VL).
+
 Both files can use `ESIMD/Vector.h`, so a kernel can be written once against
 `lanes` and compiled at each width. `esimd::F32` and everything else in that
 header has a separate identity per instruction set, and the two never mix in the
@@ -183,7 +186,7 @@ their public functions take pointers and counts.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `ESIMD_UNITY_BUILD` | `OFF` | Compile the library as a CMake unity build. The AVX2 translation unit is always excluded from the blob. |
+| `ESIMD_UNITY_BUILD` | `OFF` | Compile the library as a CMake unity build. The AVX2 and AVX-512 translation units are always excluded from the blob. |
 | `ESIMD_BUILD_TESTS` | `OFF` (`ON` when top-level) | Build the test suite and the benchmark. They fetch NanoTest and ea_data_structures through CPM; the library itself fetches nothing. |
 | `ESIMD_WASM_SIMD` | `ON` (Emscripten only) | Build for WebAssembly SIMD128. The `-msimd128` flag propagates to everything that links `ESIMD`, since a module either has SIMD or does not. `OFF` gives a scalar build for engines without SIMD128. |
 
@@ -207,9 +210,9 @@ the result is the same whether or not the CPU flushes subnormals to zero; only
 a subnormal *input*, under a flush-to-zero mode the caller turned on, is seen
 as zero.
 
-AVX2 is a separately compiled translation unit chosen at runtime, and the
-library opts itself out of LTO so the optimizer can never hoist AVX2 code into
-a baseline caller. An Apple universal (`arm64;x86_64`) build has no AVX2 unit,
+AVX2 and AVX-512 are separately compiled translation units chosen at runtime, and
+the library opts itself out of LTO so the optimizer can never hoist their code
+into a baseline caller. An Apple universal (`arm64;x86_64`) build has neither,
 because a per-source `-mavx2` cannot be expressed per slice; its x86-64 slice
 runs on the SSE2 baseline.
 
@@ -227,10 +230,10 @@ Lib/ESIMD/
   ByteClass.h   The byte-set descriptor the scans take
   Ops.h         Buffer-level helpers over it
   Vector.h      The register-level vector types (F32, F64)
-  Cpu.h         The runtime check for AVX2 and FMA
+  Cpu.h         The runtime checks for AVX2 with FMA and for AVX-512
   Backends.h    Per-backend entry points (internal; the tests and bench use it)
   Backend/      Scalar, SSE2, AVX2, NEON and WebAssembly SIMD128 lane types
-                (U8, U32, F4, F32, I32)
+                (U8, U32, F4, F32, I32), and AVX-512 ones (F32, I32)
   Kernels/      The image kernels, the byte scans and the math functions,
                 written once over a backend
   Dispatch/     CPU feature detection and the runtime selection

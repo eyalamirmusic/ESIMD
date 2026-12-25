@@ -28,14 +28,14 @@ function(esimd_target_supports_avx2 target result)
     endif ()
 endfunction()
 
-# Shared by the library's own Tu/Avx2.cpp and esimd_target_avx2_sources. The ISA
-# flag must reach these files and no other, so they stay out of the unity blobs
-# and precompiled headers built at the target's baseline.
+# Adds sources compiled with an ISA flag above the target's baseline. The flag
+# must reach these files and no other, so they stay out of the unity blobs and
+# precompiled headers built at the target's baseline.
 #
 # Source properties are visible only in the directory that sets them, hence
 # TARGET_DIRECTORY, and absolute paths so that both commands name the same file
 # when the target was created in another directory.
-function(_esimd_add_avx2_sources target extra_options)
+function(_esimd_add_isa_sources target options)
     set(sources)
     foreach (source IN LISTS ARGN)
         cmake_path(ABSOLUTE_PATH source
@@ -43,19 +43,36 @@ function(_esimd_add_avx2_sources target extra_options)
         list(APPEND sources "${source}")
     endforeach ()
 
+    target_sources(${target} PRIVATE ${sources})
+    set_property(SOURCE ${sources} TARGET_DIRECTORY ${target}
+            APPEND PROPERTY COMPILE_OPTIONS ${options})
+    set_property(SOURCE ${sources} TARGET_DIRECTORY ${target}
+            PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
+    set_property(SOURCE ${sources} TARGET_DIRECTORY ${target}
+            PROPERTY SKIP_PRECOMPILE_HEADERS ON)
+endfunction()
+
+# Shared by the library's own Tu/Avx2.cpp and esimd_target_avx2_sources.
+function(_esimd_add_avx2_sources target extra_options)
     if (MSVC)
         set(options /arch:AVX2)
     else ()
         set(options -mavx2 -mfma)
     endif ()
 
-    target_sources(${target} PRIVATE ${sources})
-    set_property(SOURCE ${sources} TARGET_DIRECTORY ${target}
-            APPEND PROPERTY COMPILE_OPTIONS ${options} ${extra_options})
-    set_property(SOURCE ${sources} TARGET_DIRECTORY ${target}
-            PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
-    set_property(SOURCE ${sources} TARGET_DIRECTORY ${target}
-            PROPERTY SKIP_PRECOMPILE_HEADERS ON)
+    _esimd_add_isa_sources(${target} "${options};${extra_options}" ${ARGN})
+endfunction()
+
+# For the library's own Tu/Avx512.cpp only. A target can carry it wherever
+# esimd_target_supports_avx2 holds.
+function(_esimd_add_avx512_sources target)
+    if (MSVC)
+        set(options /arch:AVX512)
+    else ()
+        set(options -mavx512f -mavx512bw -mavx512dq -mavx512vl)
+    endif ()
+
+    _esimd_add_isa_sources(${target} "${options}" ${ARGN})
 endfunction()
 
 # esimd_target_avx2_sources(<target> <source>...)

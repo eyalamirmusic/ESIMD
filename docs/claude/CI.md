@@ -17,7 +17,12 @@ Intel SDE, because a runner may lack AVX-512. They set `CMAKE_SYSTEM_NAME` so
 that CMake cross-compiles and ctest goes through SDE as the
 `CMAKE_CROSSCOMPILING_EMULATOR`, with one `ESIMDTests` entry as on WebAssembly,
 and `CMAKE_SYSTEM_PROCESSOR`, without which the library would have no
-`Avx2.cpp`. Two WebAssembly
+`Avx2.cpp` or `Avx512.cpp`. SDE emulates a Skylake-X server (`-skx`), which has
+every feature `hasAvx512` asks for, so these three lanes are the ones sure to
+run the library's AVX-512 math functions. The other x64 lanes compile
+`Avx512.cpp` too, but its test skips silently unless the runner's CPU happens to
+have AVX-512; that includes the only x64 clang-cl lane. The macOS, ARM64 and
+WebAssembly lanes do not build the file. Two WebAssembly
 lanes (Emscripten pinned by `EMSDK_VERSION` through
 `emscripten-core/setup-emsdk`, ccache in depend mode too) build with
 `emcmake` and run the tests in emsdk's node, one with SIMD128 and one with
@@ -29,4 +34,7 @@ off) and Android arm64-v8a (the NDK installed with sdkmanager, its
 `android.toolchain.cmake` at API 33). The tests compile on both and nothing
 runs them; NanoTest registers a cross-compiled test executable without running
 it for discovery. An Apple Silicon Mac without Rosetta can compile an x86_64
-build but not run it, so the AVX2 path is first exercised by CI's x64 lanes.
+build but not run it. Under Rosetta the AVX2 tests run only when it advertises
+AVX2, which it did not do by default when tried (they skipped), and it has no
+AVX-512; so the AVX-512 path is first exercised on an x64 machine or by CI's
+x64 lanes.

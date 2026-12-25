@@ -1,7 +1,8 @@
-// AVX2 backend entry points. This is the ONLY translation unit compiled with an
-// ISA flag (-mavx2 -mfma / /arch:AVX2, applied per-source by CMake). It is built
-// only for single-arch x86-64; the whole body is arch-guarded so a stray
-// compile on another slice degrades to an empty object.
+// AVX2 backend entry points. This is the ONLY translation unit compiled with the
+// AVX2 flags (-mavx2 -mfma / /arch:AVX2, applied per-source by CMake), as
+// Tu/Avx512.cpp is for AVX-512. It is built only for single-arch x86-64; the
+// whole body is arch-guarded so a stray compile on another slice degrades to an
+// empty object.
 //
 // The dispatcher reaches these symbols only through a function pointer, and only
 // after cpu::hasAvx2Fma() returns true. The target attribute is a secondary

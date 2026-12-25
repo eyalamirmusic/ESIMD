@@ -18,6 +18,10 @@ if (_esimd_has_avx2)
     # PUBLIC so consumers (tests, callers) see a consistent declaration of the
     # AVX2 entry points and the dispatcher references a symbol that exists.
     target_compile_definitions(ESIMD PUBLIC ESIMD_HAS_AVX2=1)
+
+    # The AVX-512 backend (math functions only) follows every rule above.
+    _esimd_add_avx512_sources(ESIMD Tu/Avx512.cpp)
+    target_compile_definitions(ESIMD PUBLIC ESIMD_HAS_AVX512=1)
 endif ()
 
 # WebAssembly SIMD128 is the baseline ISA of a whole module, not a dispatched

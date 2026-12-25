@@ -29,7 +29,10 @@ std::uint64_t readXcr0()
 #endif
 }
 
-bool detectAvx2Fma() noexcept
+// True when the CPU has FMA3 and every feature bit in leaf7Features (CPUID leaf
+// 7, EBX), and the OS saves every register state in xcr0State. Every CPU with
+// AVX2 or AVX-512 worth dispatching to has FMA3.
+bool detectFmaAnd(std::uint32_t leaf7Features, std::uint32_t xcr0State) noexcept
 {
     // Only ecx (leaf 1) and ebx (leaf 7) are consumed; eax/edx exist solely as
     // __get_cpuid_count out-params, so they live on the non-MSVC path only --
@@ -51,8 +54,7 @@ bool detectAvx2Fma() noexcept
     if (!osUsesXsave || !hasFma)
         return false;
 
-    // The OS must have enabled XMM (bit 1) and YMM (bit 2) state saving.
-    if ((readXcr0() & 0x6u) != 0x6u)
+    if ((readXcr0() & xcr0State) != xcr0State)
         return false;
 
 #if defined(_MSC_VER)
@@ -63,7 +65,26 @@ bool detectAvx2Fma() noexcept
         return false;
 #endif
 
-    return (ebx & (1u << 5)) != 0; // AVX2
+    return (ebx & leaf7Features) == leaf7Features;
+}
+
+bool detectAvx2Fma() noexcept
+{
+    constexpr auto xmmAndYmm = 0x6u; // XCR0 bits 1 and 2
+    constexpr auto avx2 = 1u << 5;
+    return detectFmaAnd(avx2, xmmAndYmm);
+}
+
+bool detectAvx512() noexcept
+{
+    // XCR0 bits 1 and 2 as above, then opmask (5), the upper halves of
+    // ZMM0-15 (6) and ZMM16-31 (7).
+    constexpr auto zmmAndOpmask = 0xE6u;
+    constexpr auto f = 1u << 16;
+    constexpr auto dq = 1u << 17;
+    constexpr auto bw = 1u << 30;
+    constexpr auto vl = 1u << 31;
+    return detectFmaAnd(f | dq | bw | vl, zmmAndOpmask);
 }
 
 } // namespace
@@ -77,6 +98,12 @@ bool hasAvx2Fma() noexcept
     return value;
 }
 
+bool hasAvx512() noexcept
+{
+    static const bool value = detectAvx512();
+    return value;
+}
+
 } // namespace esimd::cpu
 
 #else
@@ -85,6 +112,11 @@ namespace esimd::cpu
 {
 
 bool hasAvx2Fma() noexcept
+{
+    return false;
+}
+
+bool hasAvx512() noexcept
 {
     return false;
 }

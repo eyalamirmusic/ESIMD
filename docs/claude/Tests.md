@@ -3,7 +3,10 @@
 `Tests/ESIMDTests.cpp` (NanoTest, prefix `ESIMD/`) checks every backend
 against the scalar oracle at pixel counts chosen to straddle every lane width —
 zero, sub-lane, exact multiples and odd remainders — and the dispatched entry
-points against the oracle again. An AVX2 case self-skips on a CPU without it.
+points against the oracle again. An AVX2 case self-skips on a CPU without it, and
+so does `ESIMD/avx512MathMatchesScalar`, which checks the seven AVX-512 math
+functions. The skip is silent: a pass does not show that the tier ran (the
+benchmark's header line says whether the CPU has it).
 `ESIMD/vectorMatchesScalarLoop` and `ESIMD/doubleVectorMatchesScalarLoop`
 exercise `Vector.h` at the test target's own width, with exact small-integer
 values so a fused and an unfused multiply-add agree, as do
@@ -14,5 +17,6 @@ Under Emscripten the tests and the benchmark link with
 `-sALLOW_MEMORY_GROWTH=1`.
 `Tests/ESIMDBench.cpp` times the scalar reference against the active backend
 and disables auto-vectorization on its reference loops so the comparison shows
-the SIMD win. Both use `EA::Vector`/`EA::Array`/`EA::Span` from
+the SIMD win. Its math rows time each backend, with an `avx512` column where the
+CPU has it. Both use `EA::Vector`/`EA::Array`/`EA::Span` from
 ea_data_structures as the buffer types `Ops.h` is exercised with.

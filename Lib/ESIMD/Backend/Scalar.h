@@ -1,14 +1,17 @@
 #pragma once
 
-#include "../Common.h"
+#include "Bits.h"
 
-#include <bit>
 #include <limits>
 
 // The Scalar backend is the reference implementation of the primitive set:
 // SIMD backends mirror it lane-for-lane, the swap kernel's width-remainder tail
 // runs through it, and it is the oracle SIMD kernels are validated against.
 namespace esimd::backend
+{
+
+// Internal linkage on purpose; see Kernels/FindByte.h.
+namespace
 {
 
 struct Scalar
@@ -169,18 +172,20 @@ struct Scalar
         I32 equals(F32 o) const { return mask(v == o.v); }
         I32 isNaN() const { return mask(v != v); }
 
-        I32 bits() const { return {std::bit_cast<std::int32_t>(v)}; }
+        I32 bits() const { return {bitCast<std::int32_t>(v)}; }
 
         // Round toward zero. Out of range or NaN gives INT32_MIN, as cvttps
         // does; the kernels only convert values already known to be in range.
         I32 truncate() const
         {
-            if (!(std::fabs(v) < 2147483648.f))
-                return {std::numeric_limits<std::int32_t>::min()};
+            constexpr auto outOfRange = std::numeric_limits<std::int32_t>::min();
+
+            if (!(v > -2147483648.f && v < 2147483648.f))
+                return {outOfRange};
             return {static_cast<std::int32_t>(v)};
         }
 
-        static F32 fromBits(I32 a) { return {std::bit_cast<float>(a.v)}; }
+        static F32 fromBits(I32 a) { return {bitCast<float>(a.v)}; }
         static F32 fromInt(I32 a) { return {static_cast<float>(a.v)}; }
 
         // Bitwise, like the SIMD blends: `mask` must be all-ones or all-zeros.
@@ -201,4 +206,5 @@ struct Scalar
     };
 };
 
+} // namespace
 } // namespace esimd::backend

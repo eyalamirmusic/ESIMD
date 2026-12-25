@@ -20,9 +20,10 @@ endfunction()
 # Intended for hot numeric / SIMD kernels that are pointless at -O0 / -Od. Debug
 # info (-g / /Zi) is left untouched, so the target stays debuggable, just fast.
 #
-# Removing cl's Debug-only /RTC1 and /Od edits the *directory-scoped* Debug flags
-# (hence PARENT_SCOPE), so keep each force-optimized target in its own
-# subdirectory -- the usual case. The rest of the project keeps the defaults.
+# Under MSVC, removing the Debug-only /RTC1 and /Od, and the /Ob0 and /Ob1 that
+# limit inlining outside Release, edits the *directory-scoped* flags (hence
+# PARENT_SCOPE), so keep each force-optimized target in its own subdirectory --
+# the usual case. The rest of the project keeps the defaults.
 # Under MSVC the target is not scanned for C++ modules, so it cannot use them.
 #
 # A consumer that shares a precompiled header across its targets must leave
@@ -40,6 +41,18 @@ function(esimd_force_optimization target)
                     "${CMAKE_${lang}_FLAGS_DEBUG}")
             set(CMAKE_${lang}_FLAGS_DEBUG "${CMAKE_${lang}_FLAGS_DEBUG}"
                     PARENT_SCOPE)
+
+            # CMake's /Ob0 (Debug) and /Ob1 (RelWithDebInfo, MinSizeRel)
+            # survive a later /O2 or -O3 and leave the backends' lane operators
+            # as calls. They have to be removed, not overridden: a later /Ob2
+            # warns on cl (D9025) and does not cancel /Ob0 on clang-cl. Without
+            # them the level forced below implies full inlining.
+            foreach (config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+                string(REGEX REPLACE "/Ob[01]" "" CMAKE_${lang}_FLAGS_${config}
+                        "${CMAKE_${lang}_FLAGS_${config}}")
+                set(CMAKE_${lang}_FLAGS_${config}
+                        "${CMAKE_${lang}_FLAGS_${config}}" PARENT_SCOPE)
+            endforeach ()
         endforeach ()
 
         # A scanned target gets its own `import std` BMI target (CMake 4.5),
