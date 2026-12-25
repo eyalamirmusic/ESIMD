@@ -37,6 +37,20 @@ struct Scalar
 
         static U8 broadcast(std::uint8_t x) { return {x}; }
         static U8 load(const std::uint8_t* p) { return {*p}; }
+        static void store(std::uint8_t* p, U8 a) { *p = a.v; }
+
+        // The next `lanes` bytes of a row halved with a 2x2 box: each is
+        // (a + b + c + d + 2) / 4 over a byte of the left pixel and the same byte
+        // of the right one, PixelBytes later, in both rows. A vector holds whole
+        // blocks, so it reads 2 * lanes bytes of each row; this lane reads the
+        // first byte of a block.
+        template <int PixelBytes>
+        static U8 averageBlocks(const std::uint8_t* top, const std::uint8_t* bottom)
+        {
+            const auto sum =
+                top[0] + top[PixelBytes] + bottom[0] + bottom[PixelBytes];
+            return {static_cast<std::uint8_t>((sum + 2) / 4)};
+        }
 
         // One bit per lane, set where the lane is all-ones. The lanes must be
         // comparison results (all-ones or all-zeros).

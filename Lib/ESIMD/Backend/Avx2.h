@@ -48,6 +48,62 @@ struct Avx2
             return {_mm256_loadu_si256(reinterpret_cast<const __m256i*>(p))};
         }
 
+        static void store(std::uint8_t* p, U8 a)
+        {
+            _mm256_storeu_si256(reinterpret_cast<__m256i*>(p), a.v);
+        }
+
+        // Moves each channel of every second pixel next to the same channel of
+        // the pixel before it. Both stay within their 128-bit half.
+        template <int PixelBytes>
+        U8 pairChannels() const
+        {
+            static_assert(PixelBytes == 1 || PixelBytes == 2 || PixelBytes == 4);
+
+            if constexpr (PixelBytes == 1)
+                return *this;
+            else
+            {
+                const auto order =
+                    PixelBytes == 2
+                        ? _mm_setr_epi8(
+                              0, 2, 1, 3, 4, 6, 5, 7, 8, 10, 9, 11, 12, 14, 13, 15)
+                        : _mm_setr_epi8(
+                              0, 4, 1, 5, 2, 6, 3, 7, 8, 12, 9, 13, 10, 14, 11, 15);
+                return {_mm256_shuffle_epi8(v, _mm256_broadcastsi128_si256(order))};
+            }
+        }
+
+        // Each pair of adjacent bytes, summed in a 16-bit lane.
+        __m256i addPairs() const
+        {
+            return _mm256_maddubs_epi16(v, _mm256_set1_epi8(1));
+        }
+
+        template <int PixelBytes>
+        static __m256i blockAverages(const std::uint8_t* top,
+                                     const std::uint8_t* bottom)
+        {
+            const auto topPairs = load(top).template pairChannels<PixelBytes>();
+            const auto bottomPairs =
+                load(bottom).template pairChannels<PixelBytes>();
+            const auto sums =
+                _mm256_add_epi16(topPairs.addPairs(), bottomPairs.addPairs());
+            return _mm256_srli_epi16(_mm256_add_epi16(sums, _mm256_set1_epi16(2)),
+                                     2);
+        }
+
+        template <int PixelBytes>
+        static U8 averageBlocks(const std::uint8_t* top, const std::uint8_t* bottom)
+        {
+            // The pack works on each 128-bit half, so its quarters come out as
+            // 0, 2, 1, 3.
+            const auto packed = _mm256_packus_epi16(
+                blockAverages<PixelBytes>(top, bottom),
+                blockAverages<PixelBytes>(top + lanes, bottom + lanes));
+            return {_mm256_permute4x64_epi64(packed, _MM_SHUFFLE(3, 1, 2, 0))};
+        }
+
         // One bit per lane, set where the lane is all-ones. The lanes must be
         // comparison results (all-ones or all-zeros).
         std::uint32_t bitmask() const

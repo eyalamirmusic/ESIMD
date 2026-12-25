@@ -15,6 +15,7 @@
 #include "../Backends.h"
 #include "../Kernels/CompositeOverBlack.h"
 #include "../Kernels/FindByte.h"
+#include "../Kernels/HalveBox.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
 #include "../Kernels/ResizeBilinear.h"
@@ -78,6 +79,18 @@ void resizeBilinear_avx2(const std::uint8_t* src,
 {
     kernels::resizeBilinearImpl<backend::Avx2>(
         src, srcWidth, srcHeight, dst, dstWidth, dstHeight);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void halveBoxRow_avx2(const std::uint8_t* top,
+                      const std::uint8_t* bottom,
+                      int srcWidth,
+                      std::uint8_t* out,
+                      int channels)
+{
+    kernels::halveBoxRowImpl<backend::Avx2>(top, bottom, srcWidth, out, channels);
 }
 
 #if defined(__GNUC__) || defined(__clang__)

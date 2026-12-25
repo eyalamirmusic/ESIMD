@@ -45,6 +45,66 @@ struct Sse2
             return {_mm_loadu_si128(reinterpret_cast<const __m128i*>(p))};
         }
 
+        static void store(std::uint8_t* p, U8 a)
+        {
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(p), a.v);
+        }
+
+        // Sums in 16-bit lanes. Single bytes pair up inside a lane; the pixels of
+        // two and four bytes are widened first and then split into left and right.
+        template <int PixelBytes>
+        static __m128i blockSums(__m128i top, __m128i bottom)
+        {
+            static_assert(PixelBytes == 1 || PixelBytes == 2 || PixelBytes == 4);
+
+            if constexpr (PixelBytes == 1)
+            {
+                const auto addPairs = [](__m128i row)
+                {
+                    return _mm_add_epi16(_mm_and_si128(row, _mm_set1_epi16(0x00FF)),
+                                         _mm_srli_epi16(row, 8));
+                };
+                return _mm_add_epi16(addPairs(top), addPairs(bottom));
+            }
+            else
+            {
+                const auto zero = _mm_setzero_si128();
+                const auto low = _mm_add_epi16(_mm_unpacklo_epi8(top, zero),
+                                               _mm_unpacklo_epi8(bottom, zero));
+                const auto high = _mm_add_epi16(_mm_unpackhi_epi8(top, zero),
+                                                _mm_unpackhi_epi8(bottom, zero));
+
+                if constexpr (PixelBytes == 4)
+                    return _mm_add_epi16(_mm_unpacklo_epi64(low, high),
+                                         _mm_unpackhi_epi64(low, high));
+                else
+                {
+                    const auto a = _mm_castsi128_ps(low);
+                    const auto b = _mm_castsi128_ps(high);
+                    const auto left = _mm_shuffle_ps(a, b, _MM_SHUFFLE(2, 0, 2, 0));
+                    const auto right = _mm_shuffle_ps(a, b, _MM_SHUFFLE(3, 1, 3, 1));
+                    return _mm_add_epi16(_mm_castps_si128(left),
+                                         _mm_castps_si128(right));
+                }
+            }
+        }
+
+        template <int PixelBytes>
+        static __m128i blockAverages(const std::uint8_t* top,
+                                     const std::uint8_t* bottom)
+        {
+            const auto sums = blockSums<PixelBytes>(load(top).v, load(bottom).v);
+            return _mm_srli_epi16(_mm_add_epi16(sums, _mm_set1_epi16(2)), 2);
+        }
+
+        template <int PixelBytes>
+        static U8 averageBlocks(const std::uint8_t* top, const std::uint8_t* bottom)
+        {
+            return {_mm_packus_epi16(
+                blockAverages<PixelBytes>(top, bottom),
+                blockAverages<PixelBytes>(top + lanes, bottom + lanes))};
+        }
+
         // One bit per lane, set where the lane is all-ones. The lanes must be
         // comparison results (all-ones or all-zeros).
         std::uint32_t bitmask() const

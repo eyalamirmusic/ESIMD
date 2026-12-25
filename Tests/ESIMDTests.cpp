@@ -1,3 +1,4 @@
+#include "GuardedFloats.h"
 #include "IsaTiers.h"
 
 #include <ESIMD/Backends.h>
@@ -944,6 +945,186 @@ auto tAvx2WarpRoundsAroundHalf = test("ESIMD/avx2WarpRoundsAroundHalf") = []
 
 auto tWarpDispatchRoundsAroundHalf = test("ESIMD/warpDispatchRoundsAroundHalf") = []
 { checkWarpRounding(&esimd::warpAffineInverse); };
+
+using HalveBoxRowFn =
+    void (*)(const std::uint8_t*, const std::uint8_t*, int, std::uint8_t*, int);
+
+// The buffer holds no padding after the last row, so AddressSanitizer sees a read
+// past it.
+struct HalveBoxFrame
+{
+    int srcRowBytes() const { return width * channels; }
+    int srcBytesPerRow() const { return srcRowBytes() + srcPadding; }
+    int dstWidth() const { return std::max(1, width / 2); }
+    int dstHeight() const { return std::max(1, height / 2); }
+    int dstBytesPerRow() const { return dstWidth() * channels + dstPadding; }
+    int dstByteCount() const { return dstBytesPerRow() * dstHeight(); }
+
+    int width;
+    int height;
+    int channels;
+    int srcPadding;
+    int dstPadding;
+    Pixels src;
+};
+
+// Mixed bytes, with runs of 0 and 255 for the extreme sums.
+Pixels makeHalveBoxBytes(int byteCount)
+{
+    auto data = Pixels(byteCount);
+    auto state = std::uint32_t {12345};
+    for (auto& byte: data)
+    {
+        state = state * 1664525u + 1013904223u;
+        const auto value = state >> 24;
+        const auto kind = (state >> 16) & 7u;
+        byte = static_cast<std::uint8_t>(kind == 0 ? 0 : kind == 1 ? 255 : value);
+    }
+    return data;
+}
+
+HalveBoxFrame makeHalveBoxFrame(
+    int width, int height, int channels, int srcPadding, int dstPadding)
+{
+    auto frame = HalveBoxFrame {width, height, channels, srcPadding, dstPadding, {}};
+    frame.src = makeHalveBoxBytes(frame.srcBytesPerRow() * (height - 1)
+                                  + frame.srcRowBytes());
+    return frame;
+}
+
+constexpr auto kHalveBoxGuard = 64;
+
+// The frame with the guard before and after it, unwritten outside the pixels.
+Pixels halveBoxReference(const HalveBoxFrame& frame)
+{
+    auto out = makeUnwritten(frame.dstByteCount() + 2 * kHalveBoxGuard);
+    for (int y = 0; y < frame.dstHeight(); ++y)
+        for (int x = 0; x < frame.dstWidth(); ++x)
+            for (int c = 0; c < frame.channels; ++c)
+            {
+                const auto at = [&](int sx, int sy)
+                {
+                    const auto column = std::min(sx, frame.width - 1);
+                    const auto row = std::min(sy, frame.height - 1);
+                    return (int) frame.src[row * frame.srcBytesPerRow()
+                                           + column * frame.channels + c];
+                };
+                const auto sum = at(x * 2, y * 2) + at(x * 2 + 1, y * 2)
+                                 + at(x * 2, y * 2 + 1) + at(x * 2 + 1, y * 2 + 1);
+                out[kHalveBoxGuard + y * frame.dstBytesPerRow() + x * frame.channels
+                    + c] = static_cast<std::uint8_t>((sum + 2) / 4);
+            }
+    return out;
+}
+
+template <class Halve>
+void checkHalveBox(Halve&& halve)
+{
+    for (int width = 1; width <= 72; ++width)
+        for (auto height: {1, 2, 3, 4, 7})
+            for (auto channels: {1, 2, 4})
+                for (auto srcPadding: {0, 5})
+                    for (auto dstPadding: {0, 3})
+                    {
+                        const auto frame = makeHalveBoxFrame(
+                            width, height, channels, srcPadding, dstPadding);
+                        auto got =
+                            makeUnwritten(frame.dstByteCount() + 2 * kHalveBoxGuard);
+                        halve(frame, got.data() + kHalveBoxGuard);
+                        check(got == halveBoxReference(frame));
+                    }
+}
+
+// Both source rows end where an unreadable page begins.
+void checkHalveBoxRowStaysInside(HalveBoxRowFn fn)
+{
+    const auto topPage = esimd::tests::GuardedFloats {};
+    const auto bottomPage = esimd::tests::GuardedFloats {};
+
+    const auto rowAtEnd =
+        [](const esimd::tests::GuardedFloats& page, const Pixels& row)
+    {
+        auto* end = reinterpret_cast<std::uint8_t*>(page.data() + page.size());
+        std::copy(row.begin(), row.end(), end - row.size());
+        return end - row.size();
+    };
+
+    for (int width = 1; width <= 72; ++width)
+        for (auto channels: {1, 2, 4})
+        {
+            const auto rowBytes = width * channels;
+            const auto row = makeHalveBoxBytes(rowBytes);
+            const auto* top = rowAtEnd(topPage, row);
+            const auto* bottom = rowAtEnd(bottomPage, row);
+
+            auto got = Pixels(std::max(1, width / 2) * channels);
+            auto separate = Pixels(got.size());
+            fn(top, bottom, width, got.data(), channels);
+            esimd::backends::halveBoxRow_scalar(
+                row.data(), row.data(), width, separate.data(), channels);
+            check(got == separate);
+        }
+}
+
+void checkHalveBoxBackend(HalveBoxRowFn fn)
+{
+    checkHalveBox(
+        [fn](const HalveBoxFrame& frame, std::uint8_t* dst)
+        {
+            const auto bottomOffset = frame.height > 1 ? frame.srcBytesPerRow() : 0;
+            for (int y = 0; y < frame.dstHeight(); ++y)
+            {
+                const auto* top = frame.src.data() + y * 2 * frame.srcBytesPerRow();
+                fn(top,
+                   top + bottomOffset,
+                   frame.width,
+                   dst + y * frame.dstBytesPerRow(),
+                   frame.channels);
+            }
+        });
+    checkHalveBoxRowStaysInside(fn);
+}
+
+auto tScalarHalveBoxMatchesFormula = test("ESIMD/scalarHalveBoxMatchesFormula") = []
+{ checkHalveBoxBackend(&esimd::backends::halveBoxRow_scalar); };
+
+auto tBaselineHalveBoxMatchesFormula =
+    test("ESIMD/baselineHalveBoxMatchesFormula") = []
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    checkHalveBoxBackend(&esimd::backends::halveBoxRow_sse2);
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    checkHalveBoxBackend(&esimd::backends::halveBoxRow_neon);
+#elif defined(__wasm_simd128__)
+    checkHalveBoxBackend(&esimd::backends::halveBoxRow_wasm);
+#endif
+};
+
+auto tAvx2HalveBoxMatchesFormula = test("ESIMD/avx2HalveBoxMatchesFormula") = []
+{
+    if (esimd::tests::canTestAvx2())
+    {
+#if defined(ESIMD_HAS_AVX2)
+        checkHalveBoxBackend(&esimd::backends::halveBoxRow_avx2);
+#endif
+    }
+};
+
+auto tHalveBoxDispatchMatchesFormula =
+    test("ESIMD/halveBoxDispatchMatchesFormula") = []
+{
+    checkHalveBox(
+        [](const HalveBoxFrame& frame, std::uint8_t* dst)
+        {
+            esimd::halveBox(frame.src.data(),
+                            frame.srcBytesPerRow(),
+                            frame.width,
+                            frame.height,
+                            dst,
+                            frame.dstBytesPerRow(),
+                            frame.channels);
+        });
+};
 
 auto tResizeIdentityReturnsSource = test("ESIMD/resizeIdentityReturnsSource") = []
 {

@@ -31,6 +31,48 @@ struct Neon
 
         static U8 broadcast(std::uint8_t x) { return {vdupq_n_u8(x)}; }
         static U8 load(const std::uint8_t* p) { return {vld1q_u8(p)}; }
+        static void store(std::uint8_t* p, U8 a) { vst1q_u8(p, a.v); }
+
+        // Moves each channel of every second pixel next to the same channel of
+        // the pixel before it.
+        template <int PixelBytes>
+        U8 pairChannels() const
+        {
+            static_assert(PixelBytes == 1 || PixelBytes == 2 || PixelBytes == 4);
+
+            if constexpr (PixelBytes == 1)
+                return *this;
+            else if constexpr (PixelBytes == 2)
+            {
+                static constexpr std::uint8_t order[16] = {
+                    0, 2, 1, 3, 4, 6, 5, 7, 8, 10, 9, 11, 12, 14, 13, 15};
+                return {vqtbl1q_u8(v, vld1q_u8(order))};
+            }
+            else
+            {
+                static constexpr std::uint8_t order[16] = {
+                    0, 4, 1, 5, 2, 6, 3, 7, 8, 12, 9, 13, 10, 14, 11, 15};
+                return {vqtbl1q_u8(v, vld1q_u8(order))};
+            }
+        }
+
+        template <int PixelBytes>
+        static uint16x8_t blockSums(const std::uint8_t* top,
+                                    const std::uint8_t* bottom)
+        {
+            const auto topPairs = load(top).template pairChannels<PixelBytes>();
+            const auto bottomPairs =
+                load(bottom).template pairChannels<PixelBytes>();
+            return vpadalq_u8(vpaddlq_u8(topPairs.v), bottomPairs.v);
+        }
+
+        template <int PixelBytes>
+        static U8 averageBlocks(const std::uint8_t* top, const std::uint8_t* bottom)
+        {
+            const auto low = blockSums<PixelBytes>(top, bottom);
+            const auto high = blockSums<PixelBytes>(top + lanes, bottom + lanes);
+            return {vrshrn_high_n_u16(vrshrn_n_u16(low, 2), high, 2)};
+        }
 
         // One bit per lane, set where the lane is all-ones. The lanes must be
         // comparison results (all-ones or all-zeros).

@@ -2,6 +2,7 @@
 #include "../Backends.h"
 #include "../Kernels/CompositeOverBlack.h"
 #include "../Kernels/FindByte.h"
+#include "../Kernels/HalveBox.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
 #include "../Kernels/ResizeBilinear.h"
@@ -52,6 +53,15 @@ void resizeBilinear_scalar(const std::uint8_t* src,
 {
     kernels::resizeBilinearImpl<backend::Scalar>(
         src, srcWidth, srcHeight, dst, dstWidth, dstHeight);
+}
+
+void halveBoxRow_scalar(const std::uint8_t* top,
+                        const std::uint8_t* bottom,
+                        int srcWidth,
+                        std::uint8_t* out,
+                        int channels)
+{
+    kernels::halveBoxRowImpl<backend::Scalar>(top, bottom, srcWidth, out, channels);
 }
 
 void warpAffineInverse_scalar(const std::uint8_t* src,

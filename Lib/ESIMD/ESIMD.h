@@ -91,6 +91,25 @@ void resizeBilinear(const std::uint8_t* src,
                     int dstWidth,
                     int dstHeight);
 
+// Halve an image of 8-bit `channels` with a 2x2 box filter, the step from one mip
+// level to the next. `channels` is 1, 2 or 4 interleaved, all treated alike. `dst`
+// is max(1, srcWidth / 2) by max(1, srcHeight / 2) pixels, and each channel is
+// (a + b + c + d + 2) / 4 in integer arithmetic over its 2x2 block. A source one
+// pixel wide or high repeats its only column or row; the last column or row of any
+// other odd extent is not used.
+//
+// Rows are `srcBytesPerRow` and `dstBytesPerRow` apart, each at least the pixels
+// of its row. Only those pixels are read or written, never the padding, so `src`
+// may end at the end of a mapping. The source dimensions are positive, and `src`
+// and `dst` must not overlap.
+void halveBox(const std::uint8_t* src,
+              int srcBytesPerRow,
+              int srcWidth,
+              int srcHeight,
+              std::uint8_t* dst,
+              int dstBytesPerRow,
+              int channels);
+
 // Inverse affine warp of a tightly-packed RGBA8 image with bilinear sampling and
 // edge clamping. `inverse2x3` points to the six row-major coefficients of the
 // 2x3 inverse matrix ([m0 m1 m2; m3 m4 m5]): each destination pixel (dx, dy)
