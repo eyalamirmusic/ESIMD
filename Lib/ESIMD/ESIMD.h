@@ -9,7 +9,9 @@
 // This is the public, portable surface. It carries NO architecture or feature
 // conditionals -- every one of those lives in the implementation (and in the
 // internal <ESIMD/Backends.h>). Each call selects the fastest backend
-// available on the host at runtime, once, behind a function pointer.
+// available on the host at runtime, once, behind a function pointer -- except
+// mirroredCrop and the float-array primitives and reductions, which have a
+// single implementation and no dispatch.
 namespace esimd
 {
 
@@ -96,12 +98,12 @@ void lerp(const float* a, const float* b, float t, float* out, int count);
 
 // --- Elementwise math functions ---
 //
-// Each processes `count` floats; `out` may alias `a`. SIMD-accelerated (AVX2,
-// SSE2, NEON) and deterministic: every backend, vector width and build gives
-// bit-identical results, on every architecture. They are built only from
-// exactly rounded operations -- no FMA, no hardware estimates -- so they are
-// not correctly rounded, but the error against the exact result, measured over
-// every float input, is at most:
+// Each processes `count` floats; `out` may alias `a`. SIMD-accelerated (SSE2,
+// AVX2, AVX-512, NEON, WebAssembly SIMD128) and deterministic: every backend,
+// vector width and build gives bit-identical results, on every architecture.
+// They are built only from exactly rounded operations -- no FMA, no hardware
+// estimates -- so they are not correctly rounded, but the error against the
+// exact result, measured over every float input, is at most:
 //
 //   exp 1.0 ULP, exp2 1.25, log 1.0, log2 1.5, sin 1.3, cos 1.3, tanh 1.35
 //

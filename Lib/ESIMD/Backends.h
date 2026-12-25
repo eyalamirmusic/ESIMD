@@ -5,9 +5,10 @@
 
 // Internal header: the per-backend entry points for the kernels, used by
 // the runtime dispatcher, the unit tests and the benchmark. This is NOT the
-// public ESIMD API -- include <ESIMD/ESIMD.h> for that. It is the one
-// header where per-architecture / per-feature conditionals are allowed; the
-// public interface stays free of them.
+// public ESIMD API -- include <ESIMD/ESIMD.h> for that. It is the one header
+// of the array-at-a-time half, besides the arch-guarded ones in Backend/, with
+// per-architecture / per-feature conditionals; that half's public interface
+// stays free of them. Vector.h, the other half, has its own.
 
 #include "Cpu.h"
 

@@ -10,9 +10,10 @@ It has two halves:
   packed RGBA8 — red/blue swap, BGRA-to-RGBA conversion, bilinear resize, inverse
   affine warp, mirrored crop — and elementwise float-array primitives (`add`,
   `subtract`, `multiply`, `multiplyByScalar`, `multiplyAdd`, `lerp`) with two
-  reductions (`sumOfSquares`, `peakAbs`). Each call selects the widest backend
-  the running CPU has, once, behind a function pointer: SSE2 and AVX2 on x86-64,
-  NEON on arm64, SIMD128 on WebAssembly, scalar everywhere. The library compiles its own code at full
+  reductions (`sumOfSquares`, `peakAbs`). The swap, conversion, resize and warp
+  each select a backend once, behind a function pointer: SSE2 on x86-64 (AVX2 for
+  the swap and conversion on a CPU that has it), NEON on arm64, SIMD128 on
+  WebAssembly, scalar elsewhere. The library compiles its own code at full
   optimization in every configuration, with FMA contraction and fast-math off,
   so a Debug build of your app still runs the kernels at speed and gets the
   same bits as a Release one.
@@ -22,7 +23,7 @@ It has two halves:
   `anyOf('"', '\\') | below(0x20)` is "a quote, a backslash or a control
   character". They are the inner loops of a text parser: run to the end of a
   plain string, skip whitespace, count the newlines before an error position.
-  Same dispatch as the image kernels (SSE2 / AVX2 / NEON / SIMD128 / scalar), and
+  Same dispatch as the red/blue swap (SSE2 / AVX2 / NEON / SIMD128 / scalar), and
   exact on every one of them.
 - **Math functions** (`ESIMD/ESIMD.h`). `exp`, `exp2`, `log`, `log2`, `sin`,
   `cos` and `tanh` over float arrays, with the same runtime dispatch, plus
@@ -236,7 +237,8 @@ Lib/ESIMD/
   Cpu.h         The runtime checks for AVX2 with FMA and for AVX-512
   Backends.h    Per-backend entry points (internal; the tests and bench use it)
   Backend/      Scalar, SSE2, AVX2, NEON and WebAssembly SIMD128 lane types
-                (U8, U32, F4, F32, I32), and AVX-512 ones (F32, I32)
+                (U8, U32, F32, I32, and F4 except on AVX2), and AVX-512 ones
+                (F32, I32)
   Kernels/      The image kernels, the byte scans and the math functions,
                 written once over a backend
   Dispatch/     CPU feature detection and the runtime selection
@@ -244,6 +246,7 @@ Lib/ESIMD/
 Tests/
   ESIMDTests.cpp   Every backend against the scalar oracle
   Avx2Source*      A consumer's AVX2 source file, end to end
+  MixedWidth*      Vector.h at the baseline and at AVX2 in one binary
   ESIMDBench.cpp   Scalar reference against the active backend
 ```
 
