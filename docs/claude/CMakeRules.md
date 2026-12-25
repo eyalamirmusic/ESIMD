@@ -68,11 +68,11 @@ happens to be inconvenient:
     `countTrailingZeros` and `countSetBits` instead. `std::floor` remains
     behind `floorToInt` in the `Scalar`, `Sse2`, `Neon` and `Wasm` backends,
     which no ISA file instantiates it from: a backend for an ISA file implements
-    `floorToInt` without it. `std::popcount` remains
+    `floorToInt` without it (`Avx2` uses `_mm_floor_ss`). `std::popcount` remains
     for cl without AVX2, and `std::bit_cast` inside a constexpr.
   - To check, list the external, defined function symbols of the two ISA
     objects (`dumpbin /symbols`, `nm --defined-only --extern-only`, or `nm -gU`
-    on macOS): they must be exactly the entry points, 11 in `Avx2.cpp` and 7 in
+    on macOS): they must be exactly the entry points, 13 in `Avx2.cpp` and 7 in
     `Avx512.cpp`. A build with inlining off is the strictest test.
   - A consumer's AVX2 file is only partly covered: the per-width inline
     namespaces keep the `Vector.h` types apart, but a standard-library function
