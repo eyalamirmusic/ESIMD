@@ -2,6 +2,8 @@
 
 #include "../Backend/Scalar.h"
 
+#include <bit>
+
 namespace esimd::kernels
 {
 
@@ -20,6 +22,9 @@ namespace
 template <class B>
 void swapRedBlueImpl(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 {
+    static_assert(std::endian::native == std::endian::little,
+                  "swapRedBlue's channel masks assume a little-endian target");
+
     using V = typename B::U32;
     const auto redMask = V::broadcast(0x000000FFu);
     const auto blueMask = V::broadcast(0x00FF0000u);
