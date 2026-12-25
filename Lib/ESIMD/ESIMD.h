@@ -244,6 +244,18 @@ double sumOfSquares(const float* a, int count);
 // one matches a sequential loop exactly.
 float peakAbs(const float* a, int count);
 
+// --- Byte masking ---
+
+// out[i] = in[i] ^ key[i % 4]: XOR `byteCount` bytes with the four bytes at `key`,
+// repeated from the start of the buffer. This is WebSocket payload masking
+// (RFC 6455), and applying it twice gives the input back. No alignment is needed,
+// and only [0, byteCount) is read or written. `in` and `out` may be equal (in
+// place) but must not otherwise overlap.
+void xorRepeatingKey(const std::uint8_t* in,
+                     const std::uint8_t* key,
+                     std::uint8_t* out,
+                     int byteCount);
+
 // --- Byte scanning ---
 //
 // A ByteClass (ByteClass.h) names a set of bytes: anyOf('"', '\\') | below(0x20)

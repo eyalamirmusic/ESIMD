@@ -65,6 +65,7 @@ struct Scalar
     {
         U32 operator&(U32 o) const { return {v & o.v}; }
         U32 operator|(U32 o) const { return {v | o.v}; }
+        U32 operator^(U32 o) const { return {v ^ o.v}; }
 
         template <int N>
         U32 shl() const

@@ -57,6 +57,11 @@ int findFirst_scalar(const std::uint8_t* data, int count, const ByteClass& cls);
 int findFirstNot_scalar(const std::uint8_t* data, int count, const ByteClass& cls);
 int countOf_scalar(const std::uint8_t* data, int count, const ByteClass& cls);
 
+void xorRepeatingKey_scalar(const std::uint8_t* in,
+                            const std::uint8_t* key,
+                            std::uint8_t* out,
+                            int byteCount);
+
 void exp_scalar(const float* a, float* out, int count);
 void exp2_scalar(const float* a, float* out, int count);
 void log_scalar(const float* a, float* out, int count);
@@ -101,6 +106,11 @@ void warpAffineInverse_sse2(const std::uint8_t* src,
 int findFirst_sse2(const std::uint8_t* data, int count, const ByteClass& cls);
 int findFirstNot_sse2(const std::uint8_t* data, int count, const ByteClass& cls);
 int countOf_sse2(const std::uint8_t* data, int count, const ByteClass& cls);
+void xorRepeatingKey_sse2(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount);
+
 void exp_sse2(const float* a, float* out, int count);
 void exp2_sse2(const float* a, float* out, int count);
 void log_sse2(const float* a, float* out, int count);
@@ -144,6 +154,11 @@ void warpAffineInverse_avx2(const std::uint8_t* src,
 int findFirst_avx2(const std::uint8_t* data, int count, const ByteClass& cls);
 int findFirstNot_avx2(const std::uint8_t* data, int count, const ByteClass& cls);
 int countOf_avx2(const std::uint8_t* data, int count, const ByteClass& cls);
+void xorRepeatingKey_avx2(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount);
+
 void exp_avx2(const float* a, float* out, int count);
 void exp2_avx2(const float* a, float* out, int count);
 void log_avx2(const float* a, float* out, int count);
@@ -199,6 +214,11 @@ void warpAffineInverse_neon(const std::uint8_t* src,
 int findFirst_neon(const std::uint8_t* data, int count, const ByteClass& cls);
 int findFirstNot_neon(const std::uint8_t* data, int count, const ByteClass& cls);
 int countOf_neon(const std::uint8_t* data, int count, const ByteClass& cls);
+void xorRepeatingKey_neon(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount);
+
 void exp_neon(const float* a, float* out, int count);
 void exp2_neon(const float* a, float* out, int count);
 void log_neon(const float* a, float* out, int count);
@@ -246,6 +266,11 @@ void warpAffineInverse_wasm(const std::uint8_t* src,
 int findFirst_wasm(const std::uint8_t* data, int count, const ByteClass& cls);
 int findFirstNot_wasm(const std::uint8_t* data, int count, const ByteClass& cls);
 int countOf_wasm(const std::uint8_t* data, int count, const ByteClass& cls);
+void xorRepeatingKey_wasm(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount);
+
 void exp_wasm(const float* a, float* out, int count);
 void exp2_wasm(const float* a, float* out, int count);
 void log_wasm(const float* a, float* out, int count);

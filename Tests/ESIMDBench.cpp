@@ -1086,6 +1086,92 @@ void benchFindFirst(int count)
     std::printf("\n");
 }
 
+using XorFn = void (*)(const std::uint8_t*, const std::uint8_t*, std::uint8_t*, int);
+
+XorFn baselineXorRepeatingKey()
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    return &esimd::backends::xorRepeatingKey_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &esimd::backends::xorRepeatingKey_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::xorRepeatingKey_wasm;
+#else
+    return &esimd::backends::xorRepeatingKey_scalar;
+#endif
+}
+
+// Left open to auto-vectorization, as a caller's own loop would be.
+void plainXorRepeatingKey(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount)
+{
+    for (int i = 0; i < byteCount; ++i)
+        out[i] = static_cast<std::uint8_t>(in[i] ^ key[i % 4]);
+}
+
+// Masks one buffer over and over, in place as a received frame is, or into
+// another. Times are in nanoseconds: 64 bytes take only a few. Every function is
+// called through a volatile pointer, so that none is inlined into the loop.
+void benchXorRepeatingKey(int byteCount, bool inPlace)
+{
+    auto src = makeBuffer(byteCount);
+    auto separate = Pixels(byteCount);
+    auto* out = inPlace ? src.data() : separate.data();
+    const std::uint8_t key[] = {0x37, 0xFA, 0x21, 0x8D};
+    const auto iters =
+        static_cast<int>(std::min(20'000'000LL, 4'000'000'000LL / byteCount));
+
+    const auto bestNs = [&](XorFn fn)
+    {
+        XorFn volatile call = fn;
+        auto best = 1.0e30;
+        for (int repeat = 0; repeat < 5; ++repeat)
+            best = std::min(best,
+                            timeMs(iters,
+                                   src.data(),
+                                   byteCount,
+                                   out,
+                                   [&] { call(src.data(), key, out, byteCount); }));
+        return best * 1.0e6;
+    };
+
+    const auto plainNs = bestNs(&plainXorRepeatingKey);
+    const auto gigabytes = [&](double ns) { return byteCount / ns; };
+
+    std::printf("  %7d bytes %-8s | plain %9.1f ns %6.1f GB/s",
+                byteCount,
+                inPlace ? "in place" : "separate",
+                plainNs,
+                gigabytes(plainNs));
+
+    const auto row = [&](const char* name, XorFn fn)
+    {
+        const auto ns = bestNs(fn);
+        std::printf(" | %-5s %9.1f ns %6.1f GB/s %5.2fx",
+                    name,
+                    ns,
+                    gigabytes(ns),
+                    plainNs / ns);
+    };
+
+    row(baselineName(), baselineXorRepeatingKey());
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+        row("avx2", &esimd::backends::xorRepeatingKey_avx2);
+#endif
+    std::printf("\n");
+}
+
+void benchXorRepeatingKeys()
+{
+    std::printf("\nxorRepeatingKey (plain loop vs ESIMD):\n");
+    for (int byteCount: {64, 4096, 1 << 20})
+        for (bool inPlace: {true, false})
+            benchXorRepeatingKey(byteCount, inPlace);
+}
+
 // Resamples a 5 second, 48 kHz source block by block. The positions of one block
 // are reused with the source pointer moved along, so that they stay in the cache
 // as a caller's would, while the source streams through it.
@@ -1171,6 +1257,12 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    if (argc > 1 && std::strcmp(argv[1], "xor") == 0)
+    {
+        benchXorRepeatingKeys();
+        return 0;
+    }
+
 #if defined(_MSC_VER) && !defined(NDEBUG)
     std::printf("Note: MSVC Debug -- the kernels are /O2 but this benchmark "
                 "harness is /Od; build Release for the cleanest numbers.\n\n");
@@ -1221,6 +1313,8 @@ int main(int argc, char** argv)
     std::printf("\nfindFirst (quote, backslash or control char at the end):\n");
     for (int count: {64, 4096, 1'000'000})
         benchFindFirst(count);
+
+    benchXorRepeatingKeys();
 
     std::printf("\narray primitives (non-vectorized scalar vs %s):\n",
                 baselineName());

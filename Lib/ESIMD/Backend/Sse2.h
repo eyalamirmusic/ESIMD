@@ -121,6 +121,7 @@ struct Sse2
     {
         U32 operator&(U32 o) const { return {_mm_and_si128(v, o.v)}; }
         U32 operator|(U32 o) const { return {_mm_or_si128(v, o.v)}; }
+        U32 operator^(U32 o) const { return {_mm_xor_si128(v, o.v)}; }
 
         template <int N>
         U32 shl() const

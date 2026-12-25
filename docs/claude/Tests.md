@@ -12,7 +12,9 @@ byte scans and the math
 functions at counts chosen to straddle every lane width (zero, sub-lane, exact
 multiples and odd remainders), the resize and the warp over a fixed list of image
 sizes — and the dispatched entry
-points against the oracle again. An AVX2 case self-skips on a CPU or in a build without it, and
+points against the oracle again. `xorRepeatingKey` is checked on every backend
+against a plain loop, for every length up to 300 and one large one, at unaligned
+offsets, in place and separate, with guard bytes around the output. An AVX2 case self-skips on a CPU or in a build without it, and
 so does `ESIMD/avx512MathMatchesScalar`, which checks the nine AVX-512 math
 functions. A skipped case still counts as passed, but `Tests/IsaTiers.h`, which
 every such case goes through, prints one line per tier and process, such as
@@ -55,6 +57,8 @@ Under Emscripten the tests and the benchmark link with
 and disables auto-vectorization on its reference loops so the comparison shows
 the SIMD win. Its math rows time each backend, with an `avx512` column where the
 CPU has it. Its interpolation rows, which `ESIMDBench interpolation` runs alone,
-time the kernels of `Tests/InterpolationKernels.cpp` on every tier. The tests and
+time the kernels of `Tests/InterpolationKernels.cpp` on every tier. Its
+`xorRepeatingKey` rows, alone with `ESIMDBench xor`, compare against a plain loop
+the compiler is free to vectorize. The tests and
 the benchmark use `EA::Vector`/`EA::Array`/`EA::Span` from
 ea_data_structures as the buffer types `Ops.h` is exercised with.

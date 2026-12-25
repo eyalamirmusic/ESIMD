@@ -8,6 +8,7 @@
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
 #include "../Kernels/WarpAffine.h"
+#include "../Kernels/XorRepeatingKey.h"
 
 // The per-architecture baseline backend, reached without a special compile
 // flag: SSE2 on x86-64 (guaranteed by the ABI), NEON on AArch64 (mandatory),
@@ -95,6 +96,15 @@ int findFirstNot_sse2(const std::uint8_t* data, int count, const ByteClass& cls)
 int countOf_sse2(const std::uint8_t* data, int count, const ByteClass& cls)
 {
     return kernels::countOfImpl<backend::Sse2>(data, count, cls);
+}
+
+void xorRepeatingKey_sse2(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount)
+{
+    kernels::xorRepeatingKeyImpl<backend::Sse2>(
+        in, kernels::loadKeyWord(key), out, byteCount);
 }
 
 void exp_sse2(const float* a, float* out, int count)
@@ -227,6 +237,15 @@ int countOf_neon(const std::uint8_t* data, int count, const ByteClass& cls)
     return kernels::countOfImpl<backend::Neon>(data, count, cls);
 }
 
+void xorRepeatingKey_neon(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount)
+{
+    kernels::xorRepeatingKeyImpl<backend::Neon>(
+        in, kernels::loadKeyWord(key), out, byteCount);
+}
+
 void exp_neon(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Neon>(a, out, count);
@@ -355,6 +374,15 @@ int findFirstNot_wasm(const std::uint8_t* data, int count, const ByteClass& cls)
 int countOf_wasm(const std::uint8_t* data, int count, const ByteClass& cls)
 {
     return kernels::countOfImpl<backend::Wasm>(data, count, cls);
+}
+
+void xorRepeatingKey_wasm(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount)
+{
+    kernels::xorRepeatingKeyImpl<backend::Wasm>(
+        in, kernels::loadKeyWord(key), out, byteCount);
 }
 
 void exp_wasm(const float* a, float* out, int count)

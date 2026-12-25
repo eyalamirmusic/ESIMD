@@ -102,6 +102,7 @@ struct Neon
     {
         U32 operator&(U32 o) const { return {vandq_u32(v, o.v)}; }
         U32 operator|(U32 o) const { return {vorrq_u32(v, o.v)}; }
+        U32 operator^(U32 o) const { return {veorq_u32(v, o.v)}; }
 
         template <int N>
         U32 shl() const

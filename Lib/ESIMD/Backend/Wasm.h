@@ -90,6 +90,7 @@ struct Wasm
     {
         U32 operator&(U32 o) const { return {wasm_v128_and(v, o.v)}; }
         U32 operator|(U32 o) const { return {wasm_v128_or(v, o.v)}; }
+        U32 operator^(U32 o) const { return {wasm_v128_xor(v, o.v)}; }
 
         template <int N>
         U32 shl() const

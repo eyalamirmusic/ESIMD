@@ -9,6 +9,7 @@
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
 #include "../Kernels/WarpAffine.h"
+#include "../Kernels/XorRepeatingKey.h"
 
 // Scalar backend entry points. Always compiled, on every architecture: it is
 // the correctness oracle and the SIMD kernels' tail fallback.
@@ -89,6 +90,15 @@ int findFirstNot_scalar(const std::uint8_t* data, int count, const ByteClass& cl
 int countOf_scalar(const std::uint8_t* data, int count, const ByteClass& cls)
 {
     return kernels::countOfImpl<backend::Scalar>(data, count, cls);
+}
+
+void xorRepeatingKey_scalar(const std::uint8_t* in,
+                            const std::uint8_t* key,
+                            std::uint8_t* out,
+                            int byteCount)
+{
+    kernels::xorRepeatingKeyImpl<backend::Scalar>(
+        in, kernels::loadKeyWord(key), out, byteCount);
 }
 
 void exp_scalar(const float* a, float* out, int count)

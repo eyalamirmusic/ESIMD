@@ -120,6 +120,7 @@ struct Avx2
     {
         U32 operator&(U32 o) const { return {_mm256_and_si256(v, o.v)}; }
         U32 operator|(U32 o) const { return {_mm256_or_si256(v, o.v)}; }
+        U32 operator^(U32 o) const { return {_mm256_xor_si256(v, o.v)}; }
 
         template <int N>
         U32 shl() const

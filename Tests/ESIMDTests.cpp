@@ -1788,6 +1788,128 @@ auto tOpsByteHelpersAcceptStringsAndBuffers =
     check(findFirst(span.first(2), 0x42) == 2);
 };
 
+// --- Byte masking ---
+
+namespace
+{
+using XorFn = void (*)(const std::uint8_t*, const std::uint8_t*, std::uint8_t*, int);
+
+// Four different bytes, so that a key in the wrong order or phase shows.
+constexpr std::uint8_t kXorKey[] = {0x37, 0xFA, 0x21, 0x8D};
+constexpr auto kXorGuard = 64;
+
+Bytes makeXorBytes(int count)
+{
+    auto data = Bytes(count);
+    for (int i = 0; i < count; ++i)
+        data[i] = static_cast<std::uint8_t>(i * 37 + (i >> 8) * 11 + 5);
+    return data;
+}
+
+// `buffer` with `count` bytes from `source` on, masked, written from `target` on.
+Bytes xorReference(
+    const Bytes& input, int source, const Bytes& buffer, int target, int count)
+{
+    auto expected = buffer;
+    for (int i = 0; i < count; ++i)
+        expected[target + i] =
+            static_cast<std::uint8_t>(input[source + i] ^ kXorKey[i % 4]);
+    return expected;
+}
+
+// Whole buffers are compared, so a write outside the range fails as well.
+void checkXorAt(XorFn fn, int count, int sourceOffset, int targetOffset)
+{
+    const auto source = kXorGuard + sourceOffset;
+    const auto target = kXorGuard + targetOffset;
+    const auto input = makeXorBytes(source + count + kXorGuard);
+
+    auto separate = Bytes(target + count + kXorGuard);
+    std::fill(separate.begin(), separate.end(), std::uint8_t {0xA5});
+    const auto expected = xorReference(input, source, separate, target, count);
+    fn(input.data() + source, kXorKey, separate.data() + target, count);
+    check(separate == expected);
+
+    auto inPlace = input;
+    fn(inPlace.data() + source, kXorKey, inPlace.data() + source, count);
+    check(inPlace == xorReference(input, source, input, source, count));
+}
+
+// Exactly sized heap buffers, so that AddressSanitizer sees any access outside.
+void checkXorInExactBuffers(XorFn fn, int count)
+{
+    const auto input = makeXorBytes(count);
+    const auto key = std::vector<std::uint8_t>(kXorKey, kXorKey + 4);
+    auto output = Bytes(count);
+    fn(input.data(), key.data(), output.data(), count);
+    check(output == xorReference(input, 0, output, 0, count));
+}
+
+void checkXorAgainstNaive(XorFn fn)
+{
+    for (int count = 0; count <= 300; ++count)
+    {
+        checkXorInExactBuffers(fn, count);
+        for (int offset: {0, 1, 2, 3, 5, 8, 17, 31})
+        {
+            checkXorAt(fn, count, offset, 0);
+            checkXorAt(fn, count, 0, offset);
+            checkXorAt(fn, count, offset, offset);
+        }
+    }
+
+    checkXorAt(fn, 1'000'003, 1, 6);
+}
+} // namespace
+
+auto tScalarXorMatchesNaive = test("ESIMD/scalarXorRepeatingKeyMatchesNaive") = []
+{ checkXorAgainstNaive(&esimd::backends::xorRepeatingKey_scalar); };
+
+auto tBaselineXorMatchesNaive =
+    test("ESIMD/baselineXorRepeatingKeyMatchesNaive") = []
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    checkXorAgainstNaive(&esimd::backends::xorRepeatingKey_sse2);
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    checkXorAgainstNaive(&esimd::backends::xorRepeatingKey_neon);
+#elif defined(__wasm_simd128__)
+    checkXorAgainstNaive(&esimd::backends::xorRepeatingKey_wasm);
+#endif
+};
+
+auto tAvx2XorMatchesNaive = test("ESIMD/avx2XorRepeatingKeyMatchesNaive") = []
+{
+    if (esimd::tests::canTestAvx2())
+    {
+#if defined(ESIMD_HAS_AVX2)
+        checkXorAgainstNaive(&esimd::backends::xorRepeatingKey_avx2);
+#endif
+    }
+};
+
+auto tXorDispatchMatchesNaive =
+    test("ESIMD/xorRepeatingKeyDispatchMatchesNaive") = []
+{ checkXorAgainstNaive(&esimd::xorRepeatingKey); };
+
+auto tXorMatchesRfc6455Example =
+    test("ESIMD/xorRepeatingKeyMatchesRfc6455Example") = []
+{
+    auto frame = std::string {"\x81\x85\x37\xfa\x21\x3d"
+                              "Hello"};
+    const auto key = std::string {"\x37\xfa\x21\x3d"};
+
+    esimd::xorRepeatingKey(frame, key, 6);
+    check(frame == "\x81\x85\x37\xfa\x21\x3d\x7f\x9f\x4d\x51\x58");
+
+    esimd::xorRepeatingKey(frame, key, 100);
+    check(frame == "\x81\x85\x37\xfa\x21\x3d\x7f\x9f\x4d\x51\x58");
+
+    auto payload = std::string {"\x7f\x9f\x4d\x51\x58"};
+    esimd::xorRepeatingKey(payload,
+                           EA::Array<std::uint8_t, 4> {0x37, 0xFA, 0x21, 0x3D});
+    check(payload == "Hello");
+};
+
 // --- Math functions ---
 
 namespace
