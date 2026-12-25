@@ -73,11 +73,48 @@ struct Neon
             return {vshrq_n_u32(v, N)};
         }
 
+        U32 minBytes(U32 o) const
+        {
+            return {vreinterpretq_u32_u8(
+                vminq_u8(vreinterpretq_u8_u32(v), vreinterpretq_u8_u32(o.v)))};
+        }
+
+        // Not vmulq_u16: MSVC fuses it with a following 32-bit add into a 32-bit
+        // mla, which multiplies whole lanes. Clang and GCC drop the zero.
+        U32 multiplyHalves(U32 o) const
+        {
+            return {vreinterpretq_u32_u16(vmlaq_u16(vdupq_n_u16(0),
+                                                    vreinterpretq_u16_u32(v),
+                                                    vreinterpretq_u16_u32(o.v)))};
+        }
+
+        U32 repeatTopByte() const
+        {
+            const auto bytes = vreinterpretq_u8_u32(v);
+            const auto pairs = vreinterpretq_u16_u8(vtrn2q_u8(bytes, bytes));
+            return {vreinterpretq_u32_u16(vtrn2q_u16(pairs, pairs))};
+        }
+
+        bool allEqual(U32 o) const { return vminvq_u32(vceqq_u32(v, o.v)) != 0; }
+
         static U32 broadcast(std::uint32_t x) { return {vdupq_n_u32(x)}; }
 
         static U32 load(const std::uint8_t* p)
         {
             return {vld1q_u32(reinterpret_cast<const std::uint32_t*>(p))};
+        }
+
+        static U32 loadBytes(const std::uint8_t* p)
+        {
+            std::uint32_t packed;
+            std::memcpy(&packed, p, sizeof(packed));
+            const auto bytes = vreinterpret_u8_u32(vdup_n_u32(packed));
+            return {vmovl_u16(vget_low_u16(vmovl_u8(bytes)))};
+        }
+
+        static U32 loadHalves(const std::uint8_t* p)
+        {
+            return {vmovl_u16(vreinterpret_u16_u8(vld1_u8(p)))};
         }
 
         static void store(std::uint8_t* p, U32 a)
@@ -87,6 +124,48 @@ struct Neon
 
         uint32x4_t v;
         static constexpr int lanes = 4;
+    };
+
+    // Sixteen 8-bit pixels, one vector per channel. Only this backend has it: ld4
+    // and st4 split and rejoin the channels at no extra cost, and there is no
+    // counterpart elsewhere. A kernel that uses it needs a U32 path too.
+    struct BytePlanes
+    {
+        static BytePlanes load(const std::uint8_t* p)
+        {
+            const auto planes = vld4q_u8(p);
+            return {planes.val[0], planes.val[1], planes.val[2], planes.val[3]};
+        }
+
+        static void store(std::uint8_t* p, const BytePlanes& a)
+        {
+            const auto planes =
+                uint8x16x4_t {{a.first, a.second, a.third, a.fourth}};
+            vst4q_u8(p, planes);
+        }
+
+        static uint8x16_t broadcast(std::uint8_t x) { return vdupq_n_u8(x); }
+
+        static bool allEqual(uint8x16_t a, uint8x16_t b)
+        {
+            return vminvq_u8(vceqq_u8(a, b)) != 0;
+        }
+
+        // (a * b + 127) / 255 in each byte: with t = a * b + 128 that is
+        // (t + (t >> 8)) >> 8, and each rounding shift adds the 128 itself.
+        static uint8x16_t scale(uint8x16_t a, uint8x16_t b)
+        {
+            const auto low = vmull_u8(vget_low_u8(a), vget_low_u8(b));
+            const auto high = vmull_high_u8(a, b);
+            return vraddhn_high_u16(
+                vraddhn_u16(low, vrshrq_n_u16(low, 8)), high, vrshrq_n_u16(high, 8));
+        }
+
+        uint8x16_t first;
+        uint8x16_t second;
+        uint8x16_t third;
+        uint8x16_t fourth;
+        static constexpr int pixels = 16;
     };
 
     static int floorToInt(float x) { return static_cast<int>(std::floor(x)); }
@@ -147,6 +226,9 @@ struct Neon
             return {vshrq_n_s32(v, N)};
         }
 
+        static I32 fromUnsigned(U32 a) { return {vreinterpretq_s32_u32(a.v)}; }
+        U32 asUnsigned() const { return {vreinterpretq_u32_s32(v)}; }
+
         static I32 broadcast(std::int32_t x) { return {vdupq_n_s32(x)}; }
 
         int32x4_t v;
@@ -170,6 +252,14 @@ struct Neon
 
         I32 bits() const { return {vreinterpretq_s32_f32(v)}; }
         I32 truncate() const { return {vcvtq_s32_f32(v)}; }
+
+        F32 clamp(F32 low, F32 high) const
+        {
+            return {vminq_f32(vmaxq_f32(v, low.v), high.v)};
+        }
+
+        F32 repeatLow() const { return {vzip1q_f32(v, v)}; }
+        F32 repeatHigh() const { return {vzip2q_f32(v, v)}; }
 
         static F32 fromBits(I32 a) { return {vreinterpretq_f32_s32(a.v)}; }
         static F32 fromInt(I32 a) { return {vcvtq_f32_s32(a.v)}; }

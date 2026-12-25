@@ -64,8 +64,34 @@ struct Wasm
             return {wasm_u32x4_shr(v, N)};
         }
 
+        U32 minBytes(U32 o) const { return {wasm_u8x16_min(v, o.v)}; }
+        U32 multiplyHalves(U32 o) const { return {wasm_i16x8_mul(v, o.v)}; }
+
+        U32 repeatTopByte() const
+        {
+            return {wasm_i8x16_shuffle(
+                v, v, 3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15)};
+        }
+
+        bool allEqual(U32 o) const
+        {
+            return wasm_i32x4_all_true(wasm_i32x4_eq(v, o.v));
+        }
+
         static U32 broadcast(std::uint32_t x) { return {wasm_u32x4_splat(x)}; }
         static U32 load(const std::uint8_t* p) { return {wasm_v128_load(p)}; }
+
+        static U32 loadBytes(const std::uint8_t* p)
+        {
+            const auto words = wasm_u16x8_extend_low_u8x16(wasm_v128_load32_zero(p));
+            return {wasm_u32x4_extend_low_u16x8(words)};
+        }
+
+        static U32 loadHalves(const std::uint8_t* p)
+        {
+            return {wasm_u32x4_load16x4(p)};
+        }
+
         static void store(std::uint8_t* p, U32 a) { wasm_v128_store(p, a.v); }
 
         v128_t v;
@@ -129,6 +155,9 @@ struct Wasm
             return {wasm_i32x4_shr(v, N)};
         }
 
+        static I32 fromUnsigned(U32 a) { return {a.v}; }
+        U32 asUnsigned() const { return {v}; }
+
         static I32 broadcast(std::int32_t x) { return {wasm_i32x4_splat(x)}; }
 
         v128_t v;
@@ -140,7 +169,7 @@ struct Wasm
     // which is why the kernels only convert values already known to be in
     // range. There is deliberately no min/max: wasm's f32x4.min/max propagate
     // NaN where SSE's return the second operand, and pmin/pmax are SSE's rule
-    // but not NEON's.
+    // but not NEON's. clamp may use them, as it leaves its NaN result open.
     struct F32
     {
         F32 operator+(F32 o) const { return {wasm_f32x4_add(v, o.v)}; }
@@ -155,6 +184,14 @@ struct Wasm
 
         I32 bits() const { return {v}; }
         I32 truncate() const { return {wasm_i32x4_trunc_sat_f32x4(v)}; }
+
+        F32 clamp(F32 low, F32 high) const
+        {
+            return {wasm_f32x4_pmin(wasm_f32x4_pmax(v, low.v), high.v)};
+        }
+
+        F32 repeatLow() const { return {wasm_i32x4_shuffle(v, v, 0, 0, 1, 1)}; }
+        F32 repeatHigh() const { return {wasm_i32x4_shuffle(v, v, 2, 2, 3, 3)}; }
 
         static F32 fromBits(I32 a) { return {a.v}; }
         static F32 fromInt(I32 a) { return {wasm_f32x4_convert_i32x4(a.v)}; }

@@ -13,10 +13,13 @@
 
 #include "../Backend/Avx2.h"
 #include "../Backends.h"
+#include "../Kernels/CompositeOverBlack.h"
 #include "../Kernels/FindByte.h"
 #include "../Kernels/Math.h"
+#include "../Kernels/Nv12ToRgba.h"
 #include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
+#include "../Kernels/Unpremultiply.h"
 #include "../Kernels/WarpAffine.h"
 
 namespace esimd::backends
@@ -28,6 +31,39 @@ __attribute__((target("avx2,fma")))
 void swapRedBlue_avx2(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 {
     kernels::swapRedBlueImpl<backend::Avx2>(in, out, pixelCount);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void unpremultiplyRgba8_avx2(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount)
+{
+    kernels::unpremultiplyRgba8Impl<backend::Avx2>(in, out, pixelCount);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void compositeOverBlackToBgra_avx2(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount)
+{
+    kernels::compositeOverBlackToBgraImpl<backend::Avx2>(in, out, pixelCount);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void convertNv12RowToRgba_avx2(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width)
+{
+    kernels::convertNv12RowToRgbaImpl<backend::Avx2>(
+        luma, chroma, transform, out, width);
 }
 
 #if defined(__GNUC__) || defined(__clang__)

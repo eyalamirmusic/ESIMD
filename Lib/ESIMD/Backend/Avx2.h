@@ -77,6 +77,27 @@ struct Avx2
             return {_mm256_srli_epi32(v, N)};
         }
 
+        U32 minBytes(U32 o) const { return {_mm256_min_epu8(v, o.v)}; }
+        U32 multiplyHalves(U32 o) const { return {_mm256_mullo_epi16(v, o.v)}; }
+
+        U32 repeatTopByte() const
+        {
+            const auto topBytes = _mm256_set_epi32(0x0F0F0F0F,
+                                                   0x0B0B0B0B,
+                                                   0x07070707,
+                                                   0x03030303,
+                                                   0x0F0F0F0F,
+                                                   0x0B0B0B0B,
+                                                   0x07070707,
+                                                   0x03030303);
+            return {_mm256_shuffle_epi8(v, topBytes)};
+        }
+
+        bool allEqual(U32 o) const
+        {
+            return _mm256_movemask_epi8(_mm256_cmpeq_epi32(v, o.v)) == -1;
+        }
+
         static U32 broadcast(std::uint32_t x)
         {
             return {_mm256_set1_epi32(static_cast<int>(x))};
@@ -85,6 +106,18 @@ struct Avx2
         static U32 load(const std::uint8_t* p)
         {
             return {_mm256_loadu_si256(reinterpret_cast<const __m256i*>(p))};
+        }
+
+        static U32 loadBytes(const std::uint8_t* p)
+        {
+            return {_mm256_cvtepu8_epi32(
+                _mm_loadl_epi64(reinterpret_cast<const __m128i*>(p)))};
+        }
+
+        static U32 loadHalves(const std::uint8_t* p)
+        {
+            return {_mm256_cvtepu16_epi32(
+                _mm_loadu_si128(reinterpret_cast<const __m128i*>(p)))};
         }
 
         static void store(std::uint8_t* p, U32 a)
@@ -171,6 +204,9 @@ struct Avx2
             return {_mm256_srai_epi32(v, N)};
         }
 
+        static I32 fromUnsigned(U32 a) { return {a.v}; }
+        U32 asUnsigned() const { return {v}; }
+
         static I32 broadcast(std::int32_t x) { return {_mm256_set1_epi32(x)}; }
 
         __m256i v;
@@ -194,6 +230,23 @@ struct Avx2
 
         I32 bits() const { return {_mm256_castps_si256(v)}; }
         I32 truncate() const { return {_mm256_cvttps_epi32(v)}; }
+
+        F32 clamp(F32 low, F32 high) const
+        {
+            return {_mm256_min_ps(high.v, _mm256_max_ps(low.v, v))};
+        }
+
+        F32 repeatLow() const
+        {
+            return {_mm256_permutevar8x32_ps(
+                v, _mm256_setr_epi32(0, 0, 1, 1, 2, 2, 3, 3))};
+        }
+
+        F32 repeatHigh() const
+        {
+            return {_mm256_permutevar8x32_ps(
+                v, _mm256_setr_epi32(4, 4, 5, 5, 6, 6, 7, 7))};
+        }
 
         static F32 fromBits(I32 a) { return {_mm256_castsi256_ps(a.v)}; }
         static F32 fromInt(I32 a) { return {_mm256_cvtepi32_ps(a.v)}; }

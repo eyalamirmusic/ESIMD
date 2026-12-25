@@ -32,6 +32,64 @@ SwapFn pickSwapRedBlue() noexcept
 #endif
 }
 
+using UnpremultiplyFn = void (*)(const std::uint8_t*, std::uint8_t*, int);
+
+UnpremultiplyFn pickUnpremultiplyRgba8() noexcept
+{
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return &backends::unpremultiplyRgba8_avx2;
+#endif
+    return &backends::unpremultiplyRgba8_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &backends::unpremultiplyRgba8_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::unpremultiplyRgba8_wasm;
+#else
+    return &backends::unpremultiplyRgba8_scalar;
+#endif
+}
+
+using CompositeFn = void (*)(const std::uint8_t*, std::uint8_t*, int);
+
+CompositeFn pickCompositeOverBlackToBgra() noexcept
+{
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return &backends::compositeOverBlackToBgra_avx2;
+#endif
+    return &backends::compositeOverBlackToBgra_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &backends::compositeOverBlackToBgra_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::compositeOverBlackToBgra_wasm;
+#else
+    return &backends::compositeOverBlackToBgra_scalar;
+#endif
+}
+
+using Nv12RowFn = void (*)(
+    const std::uint8_t*, const std::uint8_t*, const YuvToRgb&, std::uint8_t*, int);
+
+Nv12RowFn pickConvertNv12RowToRgba() noexcept
+{
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return &backends::convertNv12RowToRgba_avx2;
+#endif
+    return &backends::convertNv12RowToRgba_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &backends::convertNv12RowToRgba_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::convertNv12RowToRgba_wasm;
+#else
+    return &backends::convertNv12RowToRgba_scalar;
+#endif
+}
+
 using ResizeFn = void (*)(const std::uint8_t*, int, int, std::uint8_t*, int, int);
 
 ResizeFn pickResizeBilinear() noexcept
@@ -214,6 +272,54 @@ void swapRedBlue(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 {
     static const SwapFn fn = pickSwapRedBlue();
     fn(in, out, pixelCount);
+}
+
+void unpremultiplyRgba8(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
+{
+    static const UnpremultiplyFn fn = pickUnpremultiplyRgba8();
+    fn(in, out, pixelCount);
+}
+
+void compositeOverBlackToBgra(const std::uint8_t* src,
+                              int srcBytesPerRow,
+                              std::uint8_t* dst,
+                              int dstBytesPerRow,
+                              int width,
+                              int height)
+{
+    static const CompositeFn fn = pickCompositeOverBlackToBgra();
+
+    for (auto y = 0; y < height; ++y)
+        fn(src + static_cast<std::ptrdiff_t>(y) * srcBytesPerRow,
+           dst + static_cast<std::ptrdiff_t>(y) * dstBytesPerRow,
+           width);
+}
+
+void convertNv12ToRgba(const std::uint8_t* luma,
+                       int lumaBytesPerRow,
+                       const std::uint8_t* chroma,
+                       int chromaBytesPerRow,
+                       const YuvToRgb& transform,
+                       std::uint8_t* dst,
+                       int width,
+                       int height)
+{
+    static const Nv12RowFn fn = pickConvertNv12RowToRgba();
+
+    const auto lastChromaRow = height / 2 - 1;
+
+    for (auto y = 0; y < height; ++y)
+    {
+        const auto row = static_cast<std::ptrdiff_t>(y);
+        const auto chromaRow = static_cast<std::ptrdiff_t>(
+            y / 2 < lastChromaRow ? y / 2 : lastChromaRow);
+
+        fn(luma + row * lumaBytesPerRow,
+           chroma + chromaRow * chromaBytesPerRow,
+           transform,
+           dst + row * width * 4,
+           width);
+    }
 }
 
 void convertBgraToRgba(const std::uint8_t* src,

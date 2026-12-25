@@ -24,6 +24,12 @@ converts back from the sign bits (`movepi32_mask`). The test
 recorded on arm64, so a deliberate change to a math kernel must update those
 hashes.
 
+`F32::clamp` is the one lane operation built on min/max, and it is for image
+kernels only: what it gives for NaN, and the sign of a zero equal to a bound,
+differ between backends. `Nv12ToRgba` calls it on finite values and truncates the
+result, which hides the sign, and rounds every product and sum separately, as the
+math functions do.
+
 `fastSin` and `fastCos` trade accuracy for speed, not determinism: every rule
 above holds for them. They reduce by pi instead of pi/2, so one polynomial does
 and the sign comes from the quotient's parity, and pi is split into three chunks

@@ -2,6 +2,7 @@
 
 #include "ByteClass.h"
 #include "Common.h"
+#include "YuvToRgb.h"
 
 // Internal header: the per-backend entry points for the kernels, used by
 // the runtime dispatcher, the unit tests and the benchmark. This is NOT the
@@ -16,6 +17,19 @@ namespace esimd::backends
 {
 
 void swapRedBlue_scalar(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void unpremultiplyRgba8_scalar(const std::uint8_t* in,
+                               std::uint8_t* out,
+                               int pixelCount);
+void compositeOverBlackToBgra_scalar(const std::uint8_t* in,
+                                     std::uint8_t* out,
+                                     int pixelCount);
+
+// One row of convertNv12ToRgba, `width` >= 2 pixels.
+void convertNv12RowToRgba_scalar(const std::uint8_t* luma,
+                                 const std::uint8_t* chroma,
+                                 const YuvToRgb& transform,
+                                 std::uint8_t* out,
+                                 int width);
 
 void resizeBilinear_scalar(const std::uint8_t* src,
                            int srcWidth,
@@ -48,6 +62,17 @@ void fastCos_scalar(const float* a, float* out, int count);
 
 #if defined(__x86_64__) || defined(_M_X64)
 void swapRedBlue_sse2(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void unpremultiplyRgba8_sse2(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount);
+void compositeOverBlackToBgra_sse2(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount);
+void convertNv12RowToRgba_sse2(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width);
 void resizeBilinear_sse2(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -75,6 +100,17 @@ void fastSin_sse2(const float* a, float* out, int count);
 void fastCos_sse2(const float* a, float* out, int count);
 #if defined(ESIMD_HAS_AVX2)
 void swapRedBlue_avx2(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void unpremultiplyRgba8_avx2(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount);
+void compositeOverBlackToBgra_avx2(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount);
+void convertNv12RowToRgba_avx2(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width);
 void resizeBilinear_avx2(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -114,6 +150,17 @@ void fastCos_avx512(const float* a, float* out, int count);
 #endif
 #elif defined(__aarch64__) || defined(_M_ARM64)
 void swapRedBlue_neon(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void unpremultiplyRgba8_neon(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount);
+void compositeOverBlackToBgra_neon(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount);
+void convertNv12RowToRgba_neon(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width);
 void resizeBilinear_neon(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -145,6 +192,17 @@ void fastCos_neon(const float* a, float* out, int count);
 // -msimd128 is a PUBLIC flag of the target, so every includer sees the same
 // declarations the library was built with.
 void swapRedBlue_wasm(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void unpremultiplyRgba8_wasm(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount);
+void compositeOverBlackToBgra_wasm(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount);
+void convertNv12RowToRgba_wasm(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width);
 void resizeBilinear_wasm(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,

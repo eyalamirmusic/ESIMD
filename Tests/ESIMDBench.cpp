@@ -360,6 +360,335 @@ void benchSwap(long long pixels)
     std::printf("\n");
 }
 
+SwapFn baselineUnpremultiply()
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    return &esimd::backends::unpremultiplyRgba8_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &esimd::backends::unpremultiplyRgba8_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::unpremultiplyRgba8_wasm;
+#else
+    return &esimd::backends::unpremultiplyRgba8_scalar;
+#endif
+}
+
+// What a caller would write by hand: a table of rounded-up 24-bit reciprocals
+// and an early out for opaque pixels.
+void tableUnpremultiply(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
+{
+    static const auto reciprocals = []
+    {
+        auto table = EA::Array<std::uint32_t, 256> {};
+        for (int alpha = 1; alpha < 256; ++alpha)
+            table[alpha] =
+                static_cast<std::uint32_t>(((1 << 24) + alpha - 1) / alpha);
+        return table;
+    }();
+
+    ESIMD_NO_VECTORIZE
+    for (int pixel = 0; pixel < pixelCount; ++pixel, in += 4, out += 4)
+    {
+        const auto alpha = in[3];
+        if (alpha == 255)
+        {
+            std::memcpy(out, in, 4);
+            continue;
+        }
+
+        const auto reciprocal = std::uint64_t {reciprocals[alpha]};
+        const auto straighten = [&](int colour)
+        {
+            const auto numerator =
+                static_cast<std::uint64_t>(colour * 255 + alpha / 2);
+            return static_cast<std::uint8_t>(std::min<std::uint64_t>(
+                (numerator * reciprocal) >> 24, std::uint64_t {255}));
+        };
+
+        out[0] = straighten(in[0]);
+        out[1] = straighten(in[1]);
+        out[2] = straighten(in[2]);
+        out[3] = alpha;
+    }
+}
+
+enum class Opacity
+{
+    Opaque,
+    Translucent,
+    Mixed
+};
+
+// Mixed is a sprite sheet's shape: 64-pixel rows with a transparent margin, an
+// opaque middle and four translucent pixels at each edge between them.
+int benchAlpha(Opacity opacity, int pixel)
+{
+    if (opacity == Opacity::Opaque)
+        return 255;
+
+    const auto translucent = 1 + (pixel * 7) % 254;
+    if (opacity == Opacity::Translucent)
+        return translucent;
+
+    const auto fromEdge = std::min(pixel % 64, 63 - pixel % 64);
+    if (fromEdge < 10)
+        return 0;
+    return fromEdge < 14 ? translucent : 255;
+}
+
+Pixels makePremultiplied(Opacity opacity, int pixelCount)
+{
+    auto data = makeBuffer(pixelCount * 4);
+    for (int pixel = 0; pixel < pixelCount; ++pixel)
+    {
+        const auto alpha = benchAlpha(opacity, pixel);
+        for (int c = 0; c < 3; ++c)
+            data[pixel * 4 + c] =
+                static_cast<std::uint8_t>(data[pixel * 4 + c] * alpha / 255);
+        data[pixel * 4 + 3] = static_cast<std::uint8_t>(alpha);
+    }
+    return data;
+}
+
+void benchUnpremultiply(const char* name, Opacity opacity)
+{
+    constexpr auto count = 1'000'000;
+    constexpr auto iters = 400;
+    auto src = makePremultiplied(opacity, count);
+    auto dst = Pixels(src.size());
+
+    const auto time = [&](SwapFn fn)
+    {
+        return timeMs(iters,
+                      src.data(),
+                      src.size(),
+                      dst.data(),
+                      [&] { fn(src.data(), dst.data(), count); });
+    };
+
+    const auto tableMs = time(&tableUnpremultiply);
+    std::printf("  %-11s | table %8.3f ms %7.1f Mpix/s",
+                name,
+                tableMs,
+                perSec(count, tableMs));
+
+    const auto row = [&](const char* backend, SwapFn fn)
+    { report(backend, count, time(fn), tableMs, "Mpix/s"); };
+
+    row("scalar", &esimd::backends::unpremultiplyRgba8_scalar);
+    row(baselineName(), baselineUnpremultiply());
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+        row("avx2", &esimd::backends::unpremultiplyRgba8_avx2);
+#endif
+    std::printf("\n");
+}
+
+SwapFn baselineComposite()
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    return &esimd::backends::compositeOverBlackToBgra_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &esimd::backends::compositeOverBlackToBgra_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::compositeOverBlackToBgra_wasm;
+#else
+    return &esimd::backends::compositeOverBlackToBgra_scalar;
+#endif
+}
+
+// What a caller would write by hand, left open to auto-vectorization: the
+// kernel has to beat what the compiler makes of this.
+void plainComposite(const std::uint8_t* src,
+                    int srcStride,
+                    std::uint8_t* dst,
+                    int dstStride,
+                    int width,
+                    int height)
+{
+    for (auto y = 0; y < height; ++y)
+    {
+        const auto* s = src + y * srcStride;
+        auto* d = dst + y * dstStride;
+
+        for (auto x = 0; x < width; ++x)
+        {
+            auto r = s[x * 4 + 0];
+            auto g = s[x * 4 + 1];
+            auto b = s[x * 4 + 2];
+            auto a = s[x * 4 + 3];
+
+            auto overBlack = [&](std::uint8_t c) -> std::uint8_t
+            { return static_cast<std::uint8_t>((c * a + 127) / 255); };
+
+            d[x * 4 + 0] = overBlack(b);
+            d[x * 4 + 1] = overBlack(g);
+            d[x * 4 + 2] = overBlack(r);
+            d[x * 4 + 3] = 255;
+        }
+    }
+}
+
+Pixels makeStraight(Opacity opacity, int pixelCount)
+{
+    auto data = makeBuffer(pixelCount * 4);
+    for (int pixel = 0; pixel < pixelCount; ++pixel)
+        data[pixel * 4 + 3] = static_cast<std::uint8_t>(benchAlpha(opacity, pixel));
+    return data;
+}
+
+void benchComposite(const char* name, Opacity opacity)
+{
+    constexpr auto width = 1024;
+    constexpr auto height = 1024;
+    constexpr auto stride = width * 4;
+    constexpr auto count = width * height;
+    constexpr auto iters = 400;
+    auto src = makeStraight(opacity, count);
+    auto dst = Pixels(src.size());
+
+    const auto time = [&](auto&& run)
+    { return timeMs(iters, src.data(), src.size(), dst.data(), run); };
+
+    const auto plainMs = time(
+        [&]
+        { plainComposite(src.data(), stride, dst.data(), stride, width, height); });
+    std::printf("  %-11s | plain %8.3f ms %7.1f Mpix/s",
+                name,
+                plainMs,
+                perSec(count, plainMs));
+
+    const auto row = [&](const char* backend, SwapFn fn)
+    {
+        const auto ms = time(
+            [&]
+            {
+                for (int y = 0; y < height; ++y)
+                    fn(src.data() + y * stride, dst.data() + y * stride, width);
+            });
+        report(backend, count, ms, plainMs, "Mpix/s");
+    };
+
+    row("scalar", &esimd::backends::compositeOverBlackToBgra_scalar);
+    row(baselineName(), baselineComposite());
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+        row("avx2", &esimd::backends::compositeOverBlackToBgra_avx2);
+#endif
+    std::printf("\n");
+}
+
+using Nv12RowFn = void (*)(const std::uint8_t*,
+                           const std::uint8_t*,
+                           const esimd::YuvToRgb&,
+                           std::uint8_t*,
+                           int);
+
+Nv12RowFn baselineNv12()
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    return &esimd::backends::convertNv12RowToRgba_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &esimd::backends::convertNv12RowToRgba_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::convertNv12RowToRgba_wasm;
+#else
+    return &esimd::backends::convertNv12RowToRgba_scalar;
+#endif
+}
+
+std::uint8_t nv12ToByte(float value)
+{
+    return static_cast<std::uint8_t>(std::clamp(value + 0.5f, 0.0f, 255.0f));
+}
+
+// What a caller would write by hand, left open to auto-vectorization.
+void plainNv12(const std::uint8_t* luma,
+               const std::uint8_t* chroma,
+               int stride,
+               const esimd::YuvToRgb& k,
+               std::uint8_t* dst,
+               int width,
+               int height)
+{
+    const auto lastPair = (width / 2 - 1) * 2;
+    const auto lastChromaRow = height / 2 - 1;
+
+    for (auto y = 0; y < height; ++y)
+    {
+        const auto* lumaRow = luma + y * stride;
+        const auto* chromaRow = chroma + std::min(y / 2, lastChromaRow) * stride;
+        auto* outRow = dst + y * width * 4;
+
+        for (auto x = 0; x < width; ++x)
+        {
+            auto pair = std::min((x / 2) * 2, lastPair);
+            auto l = ((float) lumaRow[x] - k.lumaOffset) * k.lumaScale;
+            auto u = ((float) chromaRow[pair] - 128.0f) * k.chromaScale;
+            auto v = ((float) chromaRow[pair + 1] - 128.0f) * k.chromaScale;
+
+            auto* pixel = outRow + x * 4;
+            pixel[0] = nv12ToByte(l + k.redV * v);
+            pixel[1] = nv12ToByte(l - k.greenU * u - k.greenV * v);
+            pixel[2] = nv12ToByte(l + k.blueU * u);
+            pixel[3] = 255;
+        }
+    }
+}
+
+void benchNv12(int width, int height)
+{
+    const auto count = width * height;
+    constexpr auto iters = 200;
+    auto luma = makeBuffer(count);
+    const auto chroma = makeBuffer(count / 2);
+    auto dst = Pixels(count * 4);
+    const auto transform = esimd::YuvToRgb {};
+
+    const auto time = [&](auto&& run)
+    { return timeMs(iters, luma.data(), luma.size(), dst.data(), run); };
+
+    const auto plainMs = time(
+        [&]
+        {
+            plainNv12(luma.data(),
+                      chroma.data(),
+                      width,
+                      transform,
+                      dst.data(),
+                      width,
+                      height);
+        });
+    std::printf("  %4dx%-6d | plain %8.3f ms %7.1f Mpix/s",
+                width,
+                height,
+                plainMs,
+                perSec(count, plainMs));
+
+    const auto row = [&](const char* backend, Nv12RowFn fn)
+    {
+        const auto ms = time(
+            [&]
+            {
+                for (int y = 0; y < height; ++y)
+                    fn(luma.data() + y * width,
+                       chroma.data() + y / 2 * width,
+                       transform,
+                       dst.data() + y * width * 4,
+                       width);
+            });
+        report(backend, count, ms, plainMs, "Mpix/s");
+    };
+
+    row("scalar", &esimd::backends::convertNv12RowToRgba_scalar);
+    row(baselineName(), baselineNv12());
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+        row("avx2", &esimd::backends::convertNv12RowToRgba_avx2);
+#endif
+    std::printf("\n");
+}
+
 void benchArrayOps(int count)
 {
     auto a = makeFloats(count, 17, 1);
@@ -762,6 +1091,19 @@ int main(int argc, char** argv)
     std::printf("\nswapRedBlue:\n");
     for (long long pixels: {1'000'000LL, 8'000'000LL})
         benchSwap(pixels);
+
+    std::printf("\nunpremultiplyRgba8 (reciprocal table vs ESIMD, 1 Mpix):\n");
+    benchUnpremultiply("opaque", Opacity::Opaque);
+    benchUnpremultiply("translucent", Opacity::Translucent);
+    benchUnpremultiply("mixed", Opacity::Mixed);
+
+    std::printf("\ncompositeOverBlackToBgra (plain loop vs ESIMD, 1024x1024):\n");
+    benchComposite("opaque", Opacity::Opaque);
+    benchComposite("translucent", Opacity::Translucent);
+    benchComposite("mixed", Opacity::Mixed);
+
+    std::printf("\nconvertNv12ToRgba (plain loop vs ESIMD):\n");
+    benchNv12(1920, 1080);
 
     std::printf("\nfindFirst (quote, backslash or control char at the end):\n");
     for (int count: {64, 4096, 1'000'000})

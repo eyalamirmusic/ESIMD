@@ -1,7 +1,11 @@
 # Tests
 
 `Tests/ESIMDTests.cpp` (NanoTest, prefix `ESIMD/`) checks every backend
-against the scalar oracle — the red/blue swap, the byte scans and the math
+against the scalar oracle — the red/blue swap, unpremultiply and the composite
+over black (both also over every colour and alpha pair, against the integer
+formula), the NV12 conversion (also against a per-pixel formula, over every luma
+and a grid of chroma, from exactly sized planes so that AddressSanitizer sees a
+read past the last row), the byte scans and the math
 functions at counts chosen to straddle every lane width (zero, sub-lane, exact
 multiples and odd remainders), the resize and the warp over a fixed list of image
 sizes — and the dispatched entry

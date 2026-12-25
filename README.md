@@ -7,12 +7,14 @@ configuration, architecture and instruction set.
 It has two halves:
 
 - **Array-at-a-time kernels** (`ESIMD/ESIMD.h`). Image kernels over tightly
-  packed RGBA8 — red/blue swap, BGRA-to-RGBA conversion, bilinear resize, inverse
+  packed RGBA8 — red/blue swap, BGRA-to-RGBA conversion, unpremultiply,
+  compositing over black to BGRA (with row strides), NV12-to-RGBA conversion with
+  the matrix and range you give it (`YuvToRgb`), bilinear resize, inverse
   affine warp, mirrored crop — and elementwise float-array primitives (`add`,
   `subtract`, `multiply`, `multiplyByScalar`, `multiplyAdd`, `lerp`) with two
-  reductions (`sumOfSquares`, `peakAbs`). The swap, conversion, resize and warp
-  each select a backend once, behind a function pointer: SSE2 on x86-64 (AVX2
-  on a CPU that has it), NEON on arm64, SIMD128 on
+  reductions (`sumOfSquares`, `peakAbs`). The swap, conversions, unpremultiply,
+  composite, resize and warp each select a backend once, behind a function
+  pointer: SSE2 on x86-64 (AVX2 on a CPU that has it), NEON on arm64, SIMD128 on
   WebAssembly, scalar elsewhere. The library compiles its own code at full
   optimization in every configuration, with FMA contraction and fast-math off,
   so a Debug build of your app still runs the kernels at speed and gets the
@@ -311,6 +313,7 @@ bits as on every other platform.
 Lib/ESIMD/
   ESIMD.h       The public array-at-a-time API
   ByteClass.h   The byte-set descriptor the scans take
+  YuvToRgb.h    The matrix and range the NV12 conversion takes
   Ops.h         Buffer-level helpers over it
   Vector.h      The register-level vector types (F32, F64)
   KernelTiers.h Your own kernels, per instruction set and chosen at runtime

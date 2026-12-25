@@ -64,6 +64,33 @@ struct Scalar
             return {v >> N};
         }
 
+        // The smaller of each pair of unsigned bytes, four to a lane.
+        U32 minBytes(U32 o) const
+        {
+            auto smaller = std::uint32_t {0};
+            for (auto shift = 0; shift < 32; shift += 8)
+            {
+                const auto a = (v >> shift) & 0xFFu;
+                const auto b = (o.v >> shift) & 0xFFu;
+                smaller |= (a < b ? a : b) << shift;
+            }
+            return {smaller};
+        }
+
+        // The low 16 bits of each product of unsigned 16-bit halves, two to a lane.
+        U32 multiplyHalves(U32 o) const
+        {
+            const auto low = ((v & 0xFFFFu) * (o.v & 0xFFFFu)) & 0xFFFFu;
+            const auto high = (v >> 16) * (o.v >> 16);
+            return {low | (high << 16)};
+        }
+
+        // Each lane's bits 24..31 copied to all four of its bytes.
+        U32 repeatTopByte() const { return {(v >> 24) * 0x01010101u}; }
+
+        // True when every lane equals its counterpart.
+        bool allEqual(U32 o) const { return v == o.v; }
+
         static U32 broadcast(std::uint32_t x) { return {x}; }
 
         static U32 load(const std::uint8_t* p)
@@ -71,6 +98,17 @@ struct Scalar
             std::uint32_t v;
             std::memcpy(&v, p, sizeof(v));
             return {v};
+        }
+
+        // Widen one byte per lane, reading `lanes` bytes and no more.
+        static U32 loadBytes(const std::uint8_t* p) { return {*p}; }
+
+        // Widen one 16-bit half per lane, reading `lanes` * 2 bytes and no more.
+        static U32 loadHalves(const std::uint8_t* p)
+        {
+            std::uint16_t half;
+            std::memcpy(&half, p, sizeof(half));
+            return {half};
         }
 
         static void store(std::uint8_t* p, U32 a)
@@ -153,6 +191,10 @@ struct Scalar
             return {v >> N};
         }
 
+        // The same bits, read as the other signedness.
+        static I32 fromUnsigned(U32 a) { return {wrap(a.v)}; }
+        U32 asUnsigned() const { return {raw(v)}; }
+
         static I32 broadcast(std::int32_t x) { return {x}; }
 
         static std::uint32_t raw(std::int32_t x)
@@ -196,6 +238,19 @@ struct Scalar
                 return {outOfRange};
             return {static_cast<std::int32_t>(v)};
         }
+
+        // Limit each lane to [low, high]. Backends disagree on what NaN gives and
+        // on the sign of a zero equal to a bound, so the result is only for
+        // truncate(), never for bits(). Not for the math kernels.
+        F32 clamp(F32 low, F32 high) const
+        {
+            return {v < low.v ? low.v : (high.v < v ? high.v : v)};
+        }
+
+        // The sequence with every lane written twice, a a b b ..., takes two
+        // vectors: repeatLow is the first and repeatHigh the second.
+        F32 repeatLow() const { return {v}; }
+        F32 repeatHigh() const { return {v}; }
 
         static F32 fromBits(I32 a) { return {bitCast<float>(a.v)}; }
         static F32 fromInt(I32 a) { return {static_cast<float>(a.v)}; }
