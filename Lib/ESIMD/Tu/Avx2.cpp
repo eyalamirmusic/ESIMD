@@ -15,7 +15,9 @@
 #include "../Backends.h"
 #include "../Kernels/FindByte.h"
 #include "../Kernels/Math.h"
+#include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
+#include "../Kernels/WarpAffine.h"
 
 namespace esimd::backends
 {
@@ -26,6 +28,35 @@ __attribute__((target("avx2,fma")))
 void swapRedBlue_avx2(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 {
     kernels::swapRedBlueImpl<backend::Avx2>(in, out, pixelCount);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void resizeBilinear_avx2(const std::uint8_t* src,
+                         int srcWidth,
+                         int srcHeight,
+                         std::uint8_t* dst,
+                         int dstWidth,
+                         int dstHeight)
+{
+    kernels::resizeBilinearImpl<backend::Avx2>(
+        src, srcWidth, srcHeight, dst, dstWidth, dstHeight);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void warpAffineInverse_avx2(const std::uint8_t* src,
+                            int srcWidth,
+                            int srcHeight,
+                            const float* inverse2x3,
+                            std::uint8_t* dst,
+                            int dstWidth,
+                            int dstHeight)
+{
+    kernels::warpAffineInverseImpl<backend::Avx2>(
+        src, srcWidth, srcHeight, inverse2x3, dst, dstWidth, dstHeight);
 }
 
 #if defined(__GNUC__) || defined(__clang__)

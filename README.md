@@ -11,8 +11,8 @@ It has two halves:
   affine warp, mirrored crop — and elementwise float-array primitives (`add`,
   `subtract`, `multiply`, `multiplyByScalar`, `multiplyAdd`, `lerp`) with two
   reductions (`sumOfSquares`, `peakAbs`). The swap, conversion, resize and warp
-  each select a backend once, behind a function pointer: SSE2 on x86-64 (AVX2 for
-  the swap and conversion on a CPU that has it), NEON on arm64, SIMD128 on
+  each select a backend once, behind a function pointer: SSE2 on x86-64 (AVX2
+  on a CPU that has it), NEON on arm64, SIMD128 on
   WebAssembly, scalar elsewhere. The library compiles its own code at full
   optimization in every configuration, with FMA contraction and fast-math off,
   so a Debug build of your app still runs the kernels at speed and gets the
@@ -267,8 +267,7 @@ Lib/ESIMD/
   Cpu.h         The runtime checks for AVX2 with FMA and for AVX-512
   Backends.h    Per-backend entry points (internal; the tests and bench use it)
   Backend/      Scalar, SSE2, AVX2, NEON and WebAssembly SIMD128 lane types
-                (U8, U32, F32, I32, and F4 except on AVX2), and AVX-512 ones
-                (F32, I32)
+                (U8, U32, F32, I32, F4), and AVX-512 ones (F32, I32)
   Kernels/      The image kernels, the byte scans and the math functions,
                 written once over a backend
   Dispatch/     CPU feature detection and the runtime selection

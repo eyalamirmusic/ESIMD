@@ -71,6 +71,19 @@ void cos_sse2(const float* a, float* out, int count);
 void tanh_sse2(const float* a, float* out, int count);
 #if defined(ESIMD_HAS_AVX2)
 void swapRedBlue_avx2(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void resizeBilinear_avx2(const std::uint8_t* src,
+                         int srcWidth,
+                         int srcHeight,
+                         std::uint8_t* dst,
+                         int dstWidth,
+                         int dstHeight);
+void warpAffineInverse_avx2(const std::uint8_t* src,
+                            int srcWidth,
+                            int srcHeight,
+                            const float* inverse2x3,
+                            std::uint8_t* dst,
+                            int dstWidth,
+                            int dstHeight);
 int findFirst_avx2(const std::uint8_t* data, int count, const ByteClass& cls);
 int findFirstNot_avx2(const std::uint8_t* data, int count, const ByteClass& cls);
 int countOf_avx2(const std::uint8_t* data, int count, const ByteClass& cls);
