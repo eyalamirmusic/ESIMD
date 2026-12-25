@@ -39,16 +39,19 @@ Two halves with opposite compilation rules, and the distinction is the point:
 
 - `Common.h` — the shared standard-library includes.
 - `Backend/` — `Scalar`, `Sse2`, `Avx2`, `Neon` and `Wasm` (SIMD128): each a
-  struct of lane types (`U8`, `U32`, `F4`, and `F32` with its integer companion
-  `I32`) with the same operation set. `Scalar` is the reference the
+  struct of lane types (`U8`, `U32`, and `F32` with its integer companion
+  `I32`) with the same operation set. All of them but `Avx2` also have `F4`, one
+  pixel's four channels, which the resize and warp are written over. `Scalar` is
+  the reference the
   SIMD backends mirror lane-for-lane and the oracle the tests validate against.
   `Wasm` uses standard SIMD128 only, never relaxed SIMD, whose results are
   implementation-defined. `Avx512` has only `F32` and `I32`, for the math
   functions. `Bits.h` holds internal-linkage stand-ins for `<bit>`.
 - `Kernels/` — the image kernels (`SwapRedBlue`, `Bilinear`, `ResizeBilinear`,
-  `WarpAffine`), each written once as a template over a backend `B`. The main
-  loop processes `B::U32::lanes` pixels at a time and the remainder runs through
-  `Scalar`, which is what keeps every backend bit-identical to the oracle.
+  `WarpAffine`), each written once as a template over a backend `B`.
+  `SwapRedBlue` processes `B::U32::lanes` pixels at a time and runs the remainder
+  through `Scalar`, which keeps every backend bit-identical to the oracle. The
+  resize and the warp go pixel by pixel, blending each one through `B::F4`.
   `FindByte.h` holds the byte scans and `Math.h` the elementwise math
   functions (`exp`, `exp2`, `log`, `log2`, `sin`, `cos`, `tanh`) over `F32`.
 - `Tu/` — one translation unit per ISA, instantiating the kernels for its
@@ -68,9 +71,14 @@ Two halves with opposite compilation rules, and the distinction is the point:
   into a function pointer; only the math functions go above AVX2, and only if
   `shouldDispatchAvx512` (`CpuFeatures.h`), stricter than `hasAvx512`. That pointer is
   a deliberate, non-inlinable boundary between baseline and AVX2/AVX-512 code.
-- `Backends.h` — the per-backend entry points, and the one header where
-  per-architecture conditionals are allowed. The public interface carries
-  none.
+  `swapRedBlue` and the byte scans run their AVX2 code on an AVX-512 machine too.
+  `resizeBilinear` and `warpAffineInverse` run on SSE2 on every x86-64 CPU: they
+  blend one pixel's four channels per 128-bit step, so AVX2's width adds nothing
+  until there is a two-pixel path.
+- `Backends.h` — the per-backend entry points, and the one header of this half,
+  besides the arch-guarded ones in `Backend/`, with per-architecture
+  conditionals. This half's public interface carries none; `Vector.h`, the other
+  half, has its own, which pick the register type.
 
 ## Adding files
 

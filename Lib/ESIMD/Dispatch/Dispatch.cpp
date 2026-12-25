@@ -6,7 +6,7 @@
 // once (CPUID on x86-64, fixed on every other architecture, and fixed at build
 // time by -msimd128 on WebAssembly) and calls it through
 // a function pointer -- a deliberate, non-inlinable boundary between baseline and
-// AVX2 code. (The float-array primitives live in Tu/ArrayOps.cpp; being
+// AVX2 or AVX-512 code. (The float-array primitives live in Tu/ArrayOps.cpp; being
 // memory-bound and auto-vectorized, they need no runtime dispatch.)
 namespace esimd
 {
