@@ -2,8 +2,19 @@ find_package(NanoTest REQUIRED)
 find_package(EADataStructures REQUIRED)
 
 nano_add_executable(ESIMDTests
-        SOURCES ESIMDTests.cpp
+        SOURCES
+        ESIMDTests.cpp
+        Avx2SourceTests.cpp
+        MixedWidthBaseline.cpp
+        MixedWidthTests.cpp
         TARGETS ESIMD ea_data_structures)
+
+esimd_target_avx2_sources(ESIMDTests Avx2Source.cpp MixedWidthAvx2.cpp)
+esimd_target_supports_avx2(ESIMDTests _esimd_tests_have_avx2)
+if (NOT _esimd_tests_have_avx2)
+    target_sources(ESIMDTests PRIVATE
+            Avx2SourceFallback.cpp MixedWidthAvx2Fallback.cpp)
+endif ()
 
 add_executable(ESIMDBench ESIMDBench.cpp)
 target_link_libraries(ESIMDBench PRIVATE ESIMD ea_data_structures)

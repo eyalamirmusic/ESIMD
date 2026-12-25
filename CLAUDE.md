@@ -18,10 +18,12 @@ build-system and implementation detail; that goes here.
 
 Everything is in `namespace esimd`. The target is `ESIMD`, the include root is
 `Lib/`, and the public headers are `<ESIMD/ESIMD.h>` (the array-at-a-time
-kernels), `<ESIMD/Ops.h>` (buffer-level helpers over them) and
-`<ESIMD/Vector.h>` (the register-level vector types). `<ESIMD/Backends.h>` is
-internal: the per-backend entry points the dispatcher, the tests and the
-benchmark call directly.
+kernels), `<ESIMD/Ops.h>` (buffer-level helpers over them),
+`<ESIMD/Vector.h>` (the register-level vector types) and `<ESIMD/Cpu.h>` (the
+runtime check for AVX2 and FMA). `<ESIMD/Backends.h>` is internal: the
+per-backend entry points the dispatcher, the tests and the benchmark call
+directly. The public CMake functions are `esimd_target_avx2_sources` and
+`esimd_target_supports_avx2` (`CMake/ESIMDAvx2.cmake`).
 
 ## Build & Test Commands
 
@@ -44,7 +46,7 @@ ctest --test-dir build --output-on-failure
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Debug -DESIMD_UNITY_BUILD=ON \
       -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
-# A universal build has no AVX2 translation unit (see below)
+# A universal build has no AVX2 translation unit (see docs/claude/CMakeRules.md)
 cmake -G Ninja -B build-universal -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 
 # WebAssembly (emsdk activated, emsdk_env.sh sourced): SIMD128 by default,
@@ -59,37 +61,6 @@ node build-wasm/Tests/ESIMDBench.js
 clang-format -i <files>
 ```
 
-Debug is the configuration that matters: the library forces its own
-optimization level in every configuration, and a Debug lane is where that has
-to hold. CI (`.github/workflows/ci.yml`) builds and tests macOS universal and
-arm64, Linux GCC and Clang, and Windows x64 and ARM64 on MSVC and clang-cl.
-Every one of those lanes compiles through ccache in depend mode
-(`CCACHE_DEPEND=1`), and the Windows lanes embed debug info in each object
-(`/Z7`), since the shared PDB of `/Zi` is something no per-object cache can
-restore. The benchmark is built there but never run on CI. Those lanes compile
-the tests at the baseline ISA, so six more (Linux GCC, Linux Clang and Windows
-MSVC, each with AVX2 and with AVX-512) set `CMAKE_CXX_FLAGS` for every
-translation unit, which is what exercises the AVX2 and AVX-512 sections of
-`Vector.h`. The Linux ones add `-ffp-contract=off`, since the test target does
-not get the library's. The AVX2 lanes run natively; the AVX-512 lanes run under
-Intel SDE, because a runner may lack AVX-512. They set `CMAKE_SYSTEM_NAME` so
-that CMake cross-compiles and ctest goes through SDE as the
-`CMAKE_CROSSCOMPILING_EMULATOR`, with one `ESIMDTests` entry as on WebAssembly,
-and `CMAKE_SYSTEM_PROCESSOR`, without which the library would have no
-`Avx2.cpp`. Two WebAssembly
-lanes (Emscripten pinned by `EMSDK_VERSION` through
-`emscripten-core/setup-emsdk`, ccache in depend mode too) build with
-`emcmake` and run the tests in emsdk's node, one with SIMD128 and one with
-`ESIMD_WASM_SIMD=OFF`. There NanoTest cannot list the tests at build time, so
-it registers the whole executable as one ctest entry, `ESIMDTests`, which still
-runs every test and fails if any does. Two more lanes
-build only, with no ccache: the iOS simulator (Xcode generator, code signing
-off) and Android arm64-v8a (the NDK installed with sdkmanager, its
-`android.toolchain.cmake` at API 33). The tests compile on both and nothing
-runs them; NanoTest registers a cross-compiled test executable without running
-it for discovery. An Apple Silicon Mac without Rosetta can compile an x86_64
-build but not run it, so the AVX2 path is first exercised by CI's x64 lanes.
-
 ### Options
 
 - `ESIMD_UNITY_BUILD` (default `OFF`): compiles the library as a CMake unity
@@ -103,7 +74,7 @@ build but not run it, so the AVX2 path is first exercised by CI's x64 lanes.
   library itself fetches nothing and links nothing.
 - `ESIMD_WASM_SIMD` (default `ON`, defined only under Emscripten): adds
   `-msimd128` to the library as a PUBLIC compile option and an INTERFACE link
-  option (see the CMake rules below). Off, the wasm build is the scalar
+  option (see `docs/claude/CMakeRules.md`). Off, the wasm build is the scalar
   fallback.
 
 ### Co-developing with a consumer
@@ -130,7 +101,8 @@ Two halves with opposite compilation rules, and the distinction is the point:
   is whatever the including translation unit is compiled for; nothing in it is
   runtime-dispatched. It holds two types with the same members: `F32` (4 lanes
   on SSE2, NEON, SIMD128 and scalar, 8 on AVX2, 16 on AVX-512) and `F64` (half
-  as many doubles: 2, 4 and 8). They are not the backends' lane types below.
+  as many doubles: 2, 4 and 8). They are not the backends' lane types below. An
+  inline namespace per backend keeps two widths apart in one binary (`Tests/MixedWidth*`).
 
 The array half, bottom up:
 
@@ -156,8 +128,9 @@ The array half, bottom up:
   float-array primitives and reductions: memory-bound and auto-vectorized, so
   they need no backend and no dispatch. `MirroredCrop.cpp` is a byte copy that
   lives here purely to be built `-O3`.
-- `Dispatch/` — `Cpu.{h,cpp}` is CPUID feature detection (`hasAvx2Fma`,
-  always false off x86-64, wasm included);
+- `Dispatch/` — `Cpu.cpp` is CPUID feature detection (`hasAvx2Fma`,
+  always false off x86-64, wasm included), declared in the public `Cpu.h`;
+  `Dispatch/Cpu.h` only forwards to it for existing includes.
   `Dispatch.cpp` is the public entry points, each resolving its backend once
   into a function pointer. That pointer is a deliberate, non-inlinable
   boundary between baseline and AVX2 code.
@@ -165,89 +138,18 @@ The array half, bottom up:
   per-architecture conditionals are allowed. The public interface carries
   none.
 
-### The rules the CMake encodes, and why
+## Hard rules
 
-`Lib/ESIMD/CMakeLists.txt` and `CMake/ESIMDTargetSetup.cmake` carry
-correctness rules, not conveniences. Do not relax them for a build that
-happens to be inconvenient:
+Reasons are in the docs files listed in the index.
 
-- **Forced optimization in every configuration**
-  (`esimd_force_optimization`): at `-O0`/`/Od` the intrinsics spill and the
-  library is pointless. The helper adds `-O3 -ffp-contract=off` (clang-cl:
-  `/clang:-O3 /clang:-ffp-contract=off`, since a bare GCC-style flag is
-  silently dropped and a dropped contraction flag lets clang-cl fuse FMA and
-  break bit-exactness; cl: `/O2`, which never contracts under `/fp:precise`).
-  On MSVC it also strips `/RTC1` and `/Od` from the *directory-scoped* Debug
-  flags, which is why the library and the benchmark each sit in a directory
-  of their own and `ESIMDBench` is only forced outside Debug — forcing it there
-  would strip the runtime checks off `ESIMDTests` beside it.
-- **No IPO/LTO, whatever the enclosing project sets**: under LTO the optimizer
-  could hoist AVX2 code into a baseline caller (on MSVC `/LTCG` there is no
-  per-function target attribute to stop it) and fault on a pre-AVX2 CPU. The
-  dispatch boundary is non-inlinable by design, so nothing is lost.
-- **AVX2 only for a single-arch x86-64 target**: a per-source `-mavx2` cannot
-  be expressed per slice of an Apple universal compile, so a universal build
-  has no `Avx2.cpp` and its x86-64 slice runs the SSE2 baseline.
-  `ESIMD_HAS_AVX2` is a PUBLIC define so every consumer sees the same
-  declarations in `Backends.h`. Emscripten is excluded by name as well (its
-  toolchain reports the processor as `x86`).
-- **WebAssembly SIMD128 is target-wide, and PUBLIC**: the one exception to
-  "ISA flags per source". The per-source rule protects a runtime-dispatched
-  ISA from leaking into baseline code that must run on any CPU; wasm has no
-  such boundary, since an engine without SIMD128 rejects a module holding a
-  single SIMD opcode, so it is a baseline like SSE2 on x86-64. `-msimd128` is
-  therefore a PUBLIC compile option (and INTERFACE link option, for a
-  consumer's LTO) under `ESIMD_WASM_SIMD`: consumers compile at the ISA their
-  module will need anyway, `Vector.h` gets SIMD128 at their settings, and
-  `Backends.h` sees the same `__wasm_simd128__` in the library and in every
-  includer. `esimd_force_optimization` takes its GCC/Clang path under emcc
-  (`-O3 -ffp-contract=off`; standard SIMD128 has no FMA to contract into
-  anyway), and the no-LTO rule holds unchanged.
-- **Shared precompiled headers**: a consumer that shares one image across its
-  targets must leave `ESIMD` out of it; the flags above are not the ones the
-  image was created under, and MSVC rejects the mismatch outright. eacp's PCH
-  walk skips CPM-fetched packages for this reason.
-
-### Determinism contract
-
-The elementwise primitives and the image kernels are bit-identical at every
-vector width and on every build. The reductions (`sumOfSquares`, `peakAbs`)
-use a fixed four-lane interleave so they are deterministic across builds and
-architectures, but not bit-equal to a naive sequential loop. Any change to a
-kernel must keep its test against the scalar oracle passing on every backend,
-and a new backend operation is added to `Scalar` first.
-
-The math functions are bit-identical across architectures too, which
-constrains `Math.h`: only exactly rounded lane operations (no FMA intrinsics,
-no reciprocal/rsqrt estimates, no min/max, whose NaN rules differ between SSE
-and NEON), float-to-int conversion only of values already integral and in
-range (`cvttps` and NEON disagree outside it), and every NaN returned is the
-input passed through a select or a constant, never one produced by
-arithmetic (x86 and ARM give it different sign bits, and wasm leaves it
-nondeterministic). The `Wasm` backend has the same constraints: no relaxed
-SIMD, and `i32x4.trunc_sat` saturates like NEON. The test
-`ESIMD/mathOracleMatchesRecordedBits` pins the scalar oracle's output bits as
-recorded on arm64, so a deliberate change to a math kernel must update those
-hashes.
-
-### Tests
-
-`Tests/ESIMDTests.cpp` (NanoTest, prefix `ESIMD/`) checks every backend
-against the scalar oracle at pixel counts chosen to straddle every lane width —
-zero, sub-lane, exact multiples and odd remainders — and the dispatched entry
-points against the oracle again. An AVX2 case self-skips on a CPU without it.
-`ESIMD/vectorMatchesScalarLoop` and `ESIMD/doubleVectorMatchesScalarLoop`
-exercise `Vector.h` at the test target's own width, with exact small-integer
-values so a fused and an unfused multiply-add agree, as do
-`ESIMD/vectorFnmaAndSqrtMatchScalarLoop`, `ESIMD/vectorRearrangesLanes` and
-`ESIMD/vectorTransposes`, each one body run over both types;
-`ESIMD/doubleVectorKeepsDoublePrecision` fails if `F64` rounds to float.
-Under Emscripten the tests and the benchmark link with
-`-sALLOW_MEMORY_GROWTH=1`.
-`Tests/ESIMDBench.cpp` times the scalar reference against the active backend
-and disables auto-vectorization on its reference loops so the comparison shows
-the SIMD win. Both use `EA::Vector`/`EA::Array`/`EA::Span` from
-ea_data_structures as the buffer types `Ops.h` is exercised with.
+- The CMake carries correctness rules; never relax them for an inconvenient build.
+- Optimization is forced in every configuration, with FP contraction off.
+- No IPO/LTO, whatever the enclosing project sets.
+- AVX2 flags go only per source, and only for a single-arch x86-64 target: the library's `Tu/Avx2.cpp` and files added with `esimd_target_avx2_sources`.
+- ESIMD stays out of shared precompiled headers.
+- Every kernel change keeps its test against the scalar oracle passing on every backend.
+- A new backend operation is added to `Scalar` first.
+- The math kernels use only exactly rounded lane operations.
 
 ## Code Style
 
@@ -271,4 +173,12 @@ Always run clang-format for edited code files.
 New source files are added to `Lib/ESIMD/CMakeLists.txt` under
 `target_sources(ESIMD PRIVATE ...)`; a new ISA gets a translation unit of its
 own under `Tu/` with its flag applied per source, never target-wide (the
-WebAssembly SIMD128 baseline above is the reasoned exception).
+WebAssembly SIMD128 baseline in `docs/claude/CMakeRules.md` is the reasoned
+exception).
+
+## Index
+
+- Changing CMake, compiler flags, the AVX2 translation unit or esimd_target_avx2_sources → `docs/claude/CMakeRules.md`
+- Changing a kernel, a backend operation or the math functions → `docs/claude/Determinism.md`
+- Writing or changing tests or the benchmark → `docs/claude/Tests.md`
+- Changing or debugging CI lanes → `docs/claude/CI.md`

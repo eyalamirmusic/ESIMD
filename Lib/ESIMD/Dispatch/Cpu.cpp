@@ -1,4 +1,4 @@
-#include "Cpu.h"
+#include "../Cpu.h"
 #include "../Common.h"
 
 // Runtime CPU feature detection. Compiled at baseline (no -mavx2), since it must

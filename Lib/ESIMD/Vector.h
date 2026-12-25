@@ -26,7 +26,11 @@
 // The width is whatever the translation unit is being compiled for. Nothing
 // here is runtime-dispatched: a kernel that wants several ISAs compiles itself
 // once per ISA into separate translation units, the way Tu/Avx2.cpp already
-// does, rather than paying an indirect call per vector.
+// does, rather than paying an indirect call per vector. Those units can be
+// linked into one binary: everything below sits in an inline namespace named
+// for the backend, so esimd::F32 at one width and esimd::F32 at another are
+// different types to the linker. The kernel's own code gets no such help, and
+// belongs in an unnamed namespace (see the README).
 
 #include <array>
 #include <cmath>
@@ -38,24 +42,40 @@
 #if defined(__wasm_simd128__)
 #include <wasm_simd128.h>
 #define ESIMD_VECTOR_WASM 1
+#define ESIMD_VECTOR_NAMESPACE vector_wasm
 #elif defined(__AVX512F__)
 #include <immintrin.h>
 #define ESIMD_VECTOR_AVX512 1
+#define ESIMD_VECTOR_NAMESPACE vector_avx512
 #elif defined(__AVX2__)
 #include <immintrin.h>
 #define ESIMD_VECTOR_AVX2 1
+// cl has no __FMA__: its /arch:AVX2 includes FMA.
+#if defined(__FMA__) || defined(_MSC_VER)
+#define ESIMD_VECTOR_AVX2_FMA 1
+#define ESIMD_VECTOR_NAMESPACE vector_avx2_fma
+#else
+#define ESIMD_VECTOR_NAMESPACE vector_avx2
+#endif
 #elif defined(__SSE2__) || defined(_M_X64)                                          \
     || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
 #include <emmintrin.h>
 #define ESIMD_VECTOR_SSE2 1
+#define ESIMD_VECTOR_NAMESPACE vector_sse2
 #elif defined(__aarch64__) || defined(_M_ARM64)
 #include <arm_neon.h>
 #define ESIMD_VECTOR_NEON 1
+#define ESIMD_VECTOR_NAMESPACE vector_neon
 #else
 #define ESIMD_VECTOR_SCALAR 1
+#define ESIMD_VECTOR_NAMESPACE vector_scalar
 #endif
 
 namespace esimd
+{
+
+// Every condition that changes a definition below must also change this name.
+inline namespace ESIMD_VECTOR_NAMESPACE
 {
 
 /*
@@ -235,7 +255,7 @@ struct F32
 
     F32 fma(F32 a, F32 b) const
     {
-#if defined(__FMA__) || defined(_MSC_VER)
+#if defined(ESIMD_VECTOR_AVX2_FMA)
         return {_mm256_fmadd_ps(a.v, b.v, v)};
 #else
         // -mavx2 without -mfma: the compiler still contracts this where the
@@ -246,7 +266,7 @@ struct F32
 
     F32 fnma(F32 a, F32 b) const
     {
-#if defined(__FMA__) || defined(_MSC_VER)
+#if defined(ESIMD_VECTOR_AVX2_FMA)
         return {_mm256_fnmadd_ps(a.v, b.v, v)};
 #else
         return {_mm256_sub_ps(v, _mm256_mul_ps(a.v, b.v))};
@@ -659,7 +679,7 @@ struct F64
 
     F64 fma(F64 a, F64 b) const
     {
-#if defined(__FMA__) || defined(_MSC_VER)
+#if defined(ESIMD_VECTOR_AVX2_FMA)
         return {_mm256_fmadd_pd(a.v, b.v, v)};
 #else
         return {_mm256_add_pd(v, _mm256_mul_pd(a.v, b.v))};
@@ -668,7 +688,7 @@ struct F64
 
     F64 fnma(F64 a, F64 b) const
     {
-#if defined(__FMA__) || defined(_MSC_VER)
+#if defined(ESIMD_VECTOR_AVX2_FMA)
         return {_mm256_fnmadd_pd(a.v, b.v, v)};
 #else
         return {_mm256_sub_pd(v, _mm256_mul_pd(a.v, b.v))};
@@ -1049,5 +1069,7 @@ inline void transpose(std::array<F64, F64::lanes>& rows)
     rows[1] = high;
 #endif
 }
+
+} // namespace ESIMD_VECTOR_NAMESPACE
 
 } // namespace esimd

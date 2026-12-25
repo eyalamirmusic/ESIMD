@@ -111,6 +111,74 @@ esimd::multiplyAdd(mix, dry, 0.5f);
 To work against a local checkout while developing both sides, pass
 `-DCPM_ESIMD_SOURCE=$HOME/Code/ESIMD` at configure time.
 
+### Your own kernels at AVX2
+
+To run a kernel of your own at AVX2 where the CPU has it, put it in a source
+file of its own and add that file with `esimd_target_avx2_sources`. It is
+compiled for AVX2 and FMA; the rest of your target is not. A target that is not
+built for x86-64 alone (arm64, WebAssembly, an Apple universal build) gets
+nothing, and `esimd_target_supports_avx2` tells you so, so you can add another
+definition of the same function instead:
+
+```cmake
+esimd_target_avx2_sources(MyApp MixAvx2.cpp)
+
+esimd_target_supports_avx2(MyApp has_avx2)
+if (NOT has_avx2)
+    target_sources(MyApp PRIVATE MixAvx2Fallback.cpp)   # mixAvx2 calls mixBaseline
+endif ()
+```
+
+Choose at runtime with `esimd::cpu::hasAvx2Fma()`, which you can call on every
+platform; it is false where AVX2 cannot exist:
+
+```cpp
+#include <ESIMD/Cpu.h>
+
+auto mix = esimd::cpu::hasAvx2Fma() ? &mixAvx2 : &mixBaseline;
+mix(out, in, count);
+```
+
+Both files can use `ESIMD/Vector.h`, so a kernel can be written once against
+`lanes` and compiled at each width. `esimd::F32` and everything else in that
+header has a separate identity per instruction set, and the two never mix in the
+linked program. Put the shared kernel in a header, inside an unnamed namespace:
+
+```cpp
+// MixKernel.h, included only by Mix.cpp and MixAvx2.cpp
+#include <ESIMD/Vector.h>
+
+namespace
+{
+void mixKernel(float* out, const float* in, int count)
+{
+    using esimd::F32;
+
+    auto i = 0;
+    for (; i + F32::lanes <= count; i += F32::lanes)
+        F32::store(out + i, F32::load(out + i) + F32::load(in + i));
+
+    const auto tail = esimd::loadPartial(out + i, count - i)
+                      + esimd::loadPartial(in + i, count - i);
+    esimd::storePartial(out + i, tail, count - i);
+}
+} // namespace
+
+// Mix.cpp
+void mixBaseline(float* out, const float* in, int count) { mixKernel(out, in, count); }
+
+// MixAvx2.cpp
+void mixAvx2(float* out, const float* in, int count) { mixKernel(out, in, count); }
+```
+
+The unnamed namespace is your part of the job: it gives each file its own copy of
+the kernel. Any other inline function or template that both files use exists once
+in the program, and the copy that is kept may be the AVX2 one, which crashes on a
+CPU without AVX2. That includes small standard library calls such as
+`std::max<float>`, so keep the kernel to `Vector.h`, plain loops and helpers of
+its own. For the same reason, do not pass `esimd` vectors between the two files:
+their public functions take pointers and counts.
+
 ### Options
 
 | Option | Default | Effect |
@@ -159,6 +227,7 @@ Lib/ESIMD/
   ByteClass.h   The byte-set descriptor the scans take
   Ops.h         Buffer-level helpers over it
   Vector.h      The register-level vector types (F32, F64)
+  Cpu.h         The runtime check for AVX2 and FMA
   Backends.h    Per-backend entry points (internal; the tests and bench use it)
   Backend/      Scalar, SSE2, AVX2, NEON and WebAssembly SIMD128 lane types
                 (U8, U32, F4, F32, I32)
@@ -168,6 +237,7 @@ Lib/ESIMD/
   Tu/           One translation unit per ISA
 Tests/
   ESIMDTests.cpp   Every backend against the scalar oracle
+  Avx2Source*      A consumer's AVX2 source file, end to end
   ESIMDBench.cpp   Scalar reference against the active backend
 ```
 
