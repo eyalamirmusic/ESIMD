@@ -4,6 +4,10 @@ Debug is the configuration that matters: the library forces its own
 optimization level in every configuration, and a Debug lane is where that has
 to hold. CI (`.github/workflows/ci.yml`) builds and tests macOS universal and
 arm64, Linux GCC and Clang, and Windows x64 and ARM64 on MSVC and clang-cl.
+The runner of the universal lane is arm64, so a step after ctest runs the test
+executable's x86_64 slice under Rosetta. CI sets `ESIMD_UNITY_BUILD=ON`, except
+in two more lanes, Linux GCC Non-Unity and Windows MSVC Non-Unity, which build
+the library's default of one object per source.
 Every one of those lanes compiles through ccache in depend mode
 (`CCACHE_DEPEND=1`), and the Windows lanes embed debug info in each object
 (`/Z7`), since the shared PDB of `/Zi` is something no per-object cache can

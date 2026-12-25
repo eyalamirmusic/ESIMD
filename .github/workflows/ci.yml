@@ -13,8 +13,9 @@ jobs:
       matrix:
         include:
           # A universal build has no AVX2 translation unit: the x86_64 slice
-          # runs on the SSE2 baseline. The two single-arch lanes below cover the
-          # AVX2 path, and the arm64 lanes NEON.
+          # runs on the SSE2 baseline, under Rosetta in a step of its own after
+          # the native tests. The single-arch x64 lanes below cover the AVX2
+          # path, and the arm64 lanes NEON.
           - name: macOS Universal
             os: macos-latest
             cache-key: macos-universal
@@ -51,6 +52,20 @@ jobs:
             cache-key: windows-clang-arm64
             msvc-arch: arm64
             cmake-flags: '-DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl'
+
+          # The library's default is one object per source, where a missing
+          # include or a duplicate symbol that the unity blob hides shows up.
+          - name: Linux GCC Non-Unity
+            os: ubuntu-latest
+            cache-key: non-unity-linux-gcc
+            unity-build: 'OFF'
+            cmake-flags: '-DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++'
+          - name: Windows MSVC Non-Unity
+            os: windows-latest
+            cache-key: non-unity-windows-msvc-x64
+            msvc-arch: x64
+            unity-build: 'OFF'
+            cmake-flags: ''
 
           # Vector.h takes its width from the flags of the file including it, so
           # its AVX2 and AVX-512 sections need the tests themselves compiled
@@ -192,7 +207,8 @@ jobs:
       # per-object cache can restore.
       - name: Configure
         run: >
-          cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Debug -DESIMD_UNITY_BUILD=ON
+          cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Debug
+          -DESIMD_UNITY_BUILD=${{ matrix.unity-build || 'ON' }}
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           ${{ runner.os == 'Windows' && '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded' || '' }}
           ${{ matrix.cmake-flags }}
@@ -202,6 +218,15 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --output-on-failure -j 4 ${{ matrix.sde && '-V' || '' }}
+
+      # The runner is arm64, so ctest ran only that slice.
+      - name: Test the x86_64 slice under Rosetta
+        if: matrix.name == 'macOS Universal'
+        run: |
+          lipo build/Tests/ESIMDTests -verify_arch x86_64
+          arch -x86_64 /usr/bin/true ||
+            sudo softwareupdate --install-rosetta --agree-to-license
+          arch -x86_64 build/Tests/ESIMDTests
 
   # WebAssembly, built with Emscripten and tested in emsdk's node, which emcmake
   # names as the CMAKE_CROSSCOMPILING_EMULATOR ctest runs the suite through.
