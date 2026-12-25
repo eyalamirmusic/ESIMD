@@ -63,7 +63,22 @@ struct KernelFor
 inline namespace ESIMD_THIS_TIER_NAMESPACE
 {
 
+// The lookups below export each kernel on first use and return the stored one from
+// then on. None allocates or throws, so the first call may come from a realtime
+// thread; it waits only if another thread is making the same first call.
+
+// Stored apart from the range, so that asking for it runs no AVX2 exportKernel and
+// an AVX2 exportKernel may itself ask for it.
+template <typename Kernel>
+const Kernel& baselineKernel() noexcept
+{
+    static const Kernel kernel = exportKernel(KernelFor<Kernel, BaselineTier> {});
+    return kernel;
+}
+
 // The compiled-in kernels this CPU can run, narrowest to widest. Never empty.
+// Tiers are added in that order: the flags of one never take away an instruction
+// set the one before it had, so its vectors are at least as wide.
 template <typename Kernel>
 class RunnableKernels
 {
@@ -72,7 +87,7 @@ public:
     // the CPU is known to run it.
     RunnableKernels() noexcept
     {
-        add(exportKernel(KernelFor<Kernel, BaselineTier> {}));
+        add(baselineKernel<Kernel>());
 
 #if defined(ESIMD_HAS_AVX2_KERNELS)
         if (cpu::hasAvx2Fma())
@@ -95,24 +110,17 @@ private:
     int count = 0;
 };
 
-// None of these allocates or throws, so the first call may come from a realtime
-// thread.
 template <typename Kernel>
-RunnableKernels<Kernel> runnableKernels() noexcept
+const RunnableKernels<Kernel>& runnableKernels() noexcept
 {
-    return {};
+    static const auto kernels = RunnableKernels<Kernel> {};
+    return kernels;
 }
 
 template <typename Kernel>
-Kernel widestKernel() noexcept
+const Kernel& widestKernel() noexcept
 {
     return runnableKernels<Kernel>().widest();
-}
-
-template <typename Kernel>
-Kernel baselineKernel() noexcept
-{
-    return exportKernel(KernelFor<Kernel, BaselineTier> {});
 }
 
 } // namespace ESIMD_THIS_TIER_NAMESPACE

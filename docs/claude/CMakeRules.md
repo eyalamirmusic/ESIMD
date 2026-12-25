@@ -79,8 +79,8 @@ happens to be inconvenient:
     it compiles can still be shared with baseline files (clang-cl Debug does so
     for one in the AVX2 compile of `Tests/MixedWidthKernels.cpp`).
     `KernelTiers.h` adds nothing shared: each tier's `exportKernel` takes a
-    different type, and the choosing templates sit in an inline namespace per
-    tier.
+    different type, and the choosing templates, with the statics that store the
+    kernels, sit in an inline namespace per tier.
 - **One home for the AVX2 rule**: `Tu/Avx2.cpp` and a consumer's own AVX2 files
   share the condition (`esimd_target_supports_avx2`) and the per-source flags
   (`_esimd_add_avx2_sources`), so the two cannot drift. A consumer's files go
@@ -97,9 +97,20 @@ happens to be inconvenient:
   still has two distinct tiers. Where the target supports no AVX2 there is no
   generated file, and without the PUBLIC `ESIMD_HAS_AVX2_KERNELS` the header never
   refers to one, so nothing needs a stub. `ESIMD_HAS_AVX2` cannot serve: it
-  describes the `ESIMD` target, whose architectures may differ. A new tier needs a
-  generated file, a tag and a line in `RunnableKernels`, and nothing from the
-  consumer.
+  describes the `ESIMD` target, whose architectures may differ.
+- **A tier after AVX2 must be opt-in**: the README guarantees that
+  `esimd_target_kernel_sources(<target> <source>...)` compiles for the baseline and
+  AVX2 only, because a wider vector can make a kernel slower. A new tier needs a
+  generated file, a tag, a line in `RunnableKernels` and an explicit request from
+  the consumer (a new CMake argument, say). Without that request, neither the files
+  compiled nor what the lookups return may change.
+- **A tier's compile is never narrower than the baseline**: `RunnableKernels` lists
+  the tiers in the order it adds them and promises narrowest to widest, so a tier's
+  flags may only add instruction sets to the target's own. GCC and Clang's `-m`
+  flags do, and cl keeps the widest `/arch`, but on clang-cl the last `/arch` wins:
+  `/arch:AVX2` after a target-wide `/arch:AVX512` took the second compile from 16
+  lanes to 8. clang-cl therefore gets `-mavx2 -mfma` too. Two equally wide compiles
+  are both listed, the AVX2 one last, since it has FMA where the baseline may not.
 - **`exportKernel` is a friend declared by `KernelFor`, not a template**: a
   template would need its explicit specializations declared before the choosing
   code uses them, which the consumer would have to do per tier.

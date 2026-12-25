@@ -39,8 +39,9 @@ Two halves with opposite compilation rules, and the distinction is the point:
   inline namespace per backend keeps two widths apart in one binary (`Tests/MixedWidth*`).
   `KernelTiers.h` adds the runtime choice for a consumer's kernel: the source is
   compiled per tier by `esimd_target_kernel_sources`, each compile exports a struct
-  of function pointers, and `widestKernel` picks by `hasAvx2Fma`. Its tiers are the
-  baseline and AVX2 only.
+  of function pointers, and `widestKernel` picks by `hasAvx2Fma`. The lookups store
+  each kernel on first use in function-local statics. The tiers are the baseline and
+  AVX2 only, and a later one must be opt-in (`docs/claude/CMakeRules.md`).
 
 ## The array half, bottom up
 

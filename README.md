@@ -163,6 +163,19 @@ Mix exportKernel(KernelFor<Mix, ThisTier>) noexcept
 } // namespace esimd
 ```
 
+`exportKernel` belongs in `namespace esimd` wherever the kernel type lives. For a
+`Mix` and an `add` in `Audio::DSP`, only the names change:
+
+```cpp
+namespace esimd
+{
+Audio::DSP::Mix exportKernel(KernelFor<Audio::DSP::Mix, ThisTier>) noexcept
+{
+    return {F32::lanes, &Audio::DSP::add};
+}
+} // namespace esimd
+```
+
 Name the file in CMake, instead of listing it among the target's other sources:
 
 ```cmake
@@ -177,22 +190,33 @@ Then ask for the kernel anywhere in the target, or in a target that links it:
 
 #include <ESIMD/KernelTiers.h>
 
-const auto mix = esimd::widestKernel<Mix>();
+const auto& mix = esimd::widestKernel<Mix>();
 mix.add(out, in, count);
 ```
+
+A target that calls these itself needs ESIMD's headers. If your kernels are in a
+library, either link ESIMD `PUBLIC` there or keep the calls in the library's own
+sources.
 
 `Mix.cpp` is compiled at your target's own settings and, in a target built for
 x86-64 alone, once more for AVX2 and FMA. Everywhere else (arm64, WebAssembly, an
 Apple universal build) there is only the first compile, and the same code runs it.
+These two are all `esimd_target_kernel_sources(MyApp Mix.cpp)` will ever compile. A
+wider vector can make a kernel slower, so if ESIMD gains another instruction set
+here, you get it only by asking for it.
 
-- `widestKernel<Mix>()` is the widest one this CPU can run.
+- `widestKernel<Mix>()` is the widest one this CPU can run. If both are equally wide,
+  as in a build made entirely for AVX2 or AVX-512, it is the AVX2 compile.
 - `baselineKernel<Mix>()` is the one compiled at your target's own settings.
 - `runnableKernels<Mix>()` holds every one this CPU can run, narrowest to widest,
   to loop over in a test or to choose from by a rule of your own.
 
-All three are `noexcept` and do not allocate, so they can be called first from a
-realtime thread. The struct has to be default-constructible and copyable. Compile
-definitions the kernel needs go on the target: properties set on `Mix.cpp` itself
+Each kernel is exported on first use and stored. All three return a reference to what
+is stored, valid for the rest of the program, so there is no need to cache it
+yourself. They are `noexcept` and do not allocate, so they can be called first from a
+realtime thread, which waits only if another thread is making the same first call.
+They also work during static initialization. The struct has to be
+default-constructible and copyable. Compile definitions the kernel needs go on the target: properties set on `Mix.cpp` itself
 do not reach the AVX2 compile.
 
 `esimd::F32` and everything else in `Vector.h` has a separate identity per
@@ -204,6 +228,22 @@ CPU without AVX2. That includes small standard library calls such as
 `std::max<float>`, so keep the kernel to `Vector.h`, plain loops and helpers of
 its own. For the same reason, do not pass `esimd` vectors in or out of the
 kernel file: the functions it exports take pointers and counts.
+
+To check, list what the AVX2 object of a Debug, x86-64 build defines for others to
+use. CMake puts that object in the target's own object directory, under
+`esimd_kernels/`:
+
+```bash
+nm -g --defined-only $(find build -name 'Mix-*-avx2.cpp.o') | c++filt \
+    | grep -vE 'vector_avx|insideAvx2Tier|__clang_call_terminate'
+```
+
+The names filtered out are ESIMD's own, kept separate per instruction set, and a
+Clang helper without vector code. Only `exportKernel` should be left. Anything else
+may be shared with the rest of the program: move it into the unnamed namespace, or
+do without it. With MSVC, use
+`dumpbin /symbols` on the `.obj` and look for functions (marked `()`) that are
+`External` and not `UNDEF`.
 
 For a file that is written for AVX2 only, such as one using intrinsics,
 `esimd_target_avx2_sources(MyApp MixAvx2.cpp)` adds it compiled for AVX2 and FMA,

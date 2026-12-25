@@ -24,7 +24,9 @@ values so a fused and an unfused multiply-add agree, as do
 `Tests/MixedWidthTests.cpp` checks one set of `Vector.h` kernels, added with
 `esimd_target_kernel_sources` and so compiled both at the baseline and for AVX2 in
 the same binary, each against scalar loops. It also checks which kernels
-`KernelTiers.h` offers: two where the AVX2 tests can run, one elsewhere.
+`KernelTiers.h` offers (two where the AVX2 tests can run, one elsewhere), that
+they are ordered by lane count, and that repeated lookups return the same stored
+kernel and export each tier once.
 `Tests/Avx2SourceTests.cpp` calls a fused multiply-add in a file added with
 `esimd_target_avx2_sources` and checks that the result was fused. The same file
 exposes the internal `Avx2::floorToInt`, checked against `std::floor`. It has

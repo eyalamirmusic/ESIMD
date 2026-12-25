@@ -15,6 +15,8 @@ using esimd::tests::MixedWidthKernels;
 namespace
 {
 
+auto kernelExports = 0;
+
 // Small integers, so a fused and an unfused multiply-add agree exactly.
 template <typename Sample>
 std::vector<Sample> ramp(int count, int step)
@@ -128,4 +130,34 @@ auto tRunnableKernels = test("ESIMD/runnableKernelsGoFromBaselineToWidest") = []
     }
 };
 
+auto tWidestKernel = test("ESIMD/widestKernelHasTheMostLanes") = []
+{
+    const auto& widest = esimd::widestKernel<MixedWidthKernels>();
+
+    for (const auto& kernel: esimd::runnableKernels<MixedWidthKernels>())
+    {
+        check(widest.floats.lanes >= kernel.floats.lanes);
+        check(widest.doubles.lanes >= kernel.doubles.lanes);
+    }
+};
+
+auto tLookupsAreStored = test("ESIMD/kernelLookupsExportEachTierOnce") = []
+{
+    const auto& baseline = esimd::baselineKernel<MixedWidthKernels>();
+    const auto& kernels = esimd::runnableKernels<MixedWidthKernels>();
+    const auto& widest = esimd::widestKernel<MixedWidthKernels>();
+
+    check(&esimd::baselineKernel<MixedWidthKernels>() == &baseline);
+    check(&esimd::runnableKernels<MixedWidthKernels>() == &kernels);
+    check(&esimd::widestKernel<MixedWidthKernels>() == &widest);
+    check(&kernels.widest() == &widest);
+
+    check(kernelExports == kernels.size());
+};
+
 } // namespace
+
+void esimd::tests::countKernelExport() noexcept
+{
+    ++kernelExports;
+}
