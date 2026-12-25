@@ -5,6 +5,8 @@ nano_add_executable(ESIMDTests
         SOURCES
         ESIMDTests.cpp
         Avx2SourceTests.cpp
+        ConversionTests.cpp
+        GuardedFloats.cpp
         IsaTiers.cpp
         MixedWidthTests.cpp
         TARGETS ESIMD ea_data_structures)
@@ -19,6 +21,7 @@ endif ()
 
 add_executable(ESIMDBench ESIMDBench.cpp)
 target_link_libraries(ESIMDBench PRIVATE ESIMD ea_data_structures)
+esimd_target_kernel_sources(ESIMDBench InterpolationKernels.cpp)
 
 # Under Emscripten both run in node, through the CMAKE_CROSSCOMPILING_EMULATOR
 # that emcmake sets; the benchmark's frames outgrow the default 16 MB heap.

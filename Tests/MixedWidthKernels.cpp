@@ -97,6 +97,34 @@ void transpose(Sample* square) noexcept
     }
 }
 
+void truncate(const double* in, double* out, int count) noexcept
+{
+    for (auto i = 0; i < count; i += F64::lanes)
+        F64::store(out + i, F64::truncate(F64::load(in + i)));
+}
+
+void storeTruncated(const double* in, std::int32_t* out, int count) noexcept
+{
+    for (auto i = 0; i < count; i += F64::lanes)
+        F64::storeTruncated(out + i, F64::load(in + i));
+}
+
+void loadFours(const float* base,
+               const std::int32_t* offsets,
+               float* out,
+               int count) noexcept
+{
+    for (auto i = 0; i < count; i += F32::lanes)
+    {
+        auto* target = out + i;
+        for (const auto& elements: esimd::loadFours(base, offsets + i))
+        {
+            F32::store(target, elements);
+            target += count;
+        }
+    }
+}
+
 template <typename V, typename Sample>
 WidthKernels<Sample> makeWidthKernels() noexcept
 {
@@ -121,7 +149,8 @@ tests::MixedWidthKernels
     tests::countKernelExport();
 
     return {tests::makeWidthKernels<F32, float>(),
-            tests::makeWidthKernels<F64, double>()};
+            tests::makeWidthKernels<F64, double>(),
+            {&tests::truncate, &tests::storeTruncated, &tests::loadFours}};
 }
 
 } // namespace esimd

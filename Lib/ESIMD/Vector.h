@@ -35,6 +35,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 // WebAssembly is tested first: Emscripten's SSE/AVX emulation headers define
 // __SSE2__ and __AVX2__ under -msse2 / -mavx2, and SIMD128 is what they lower
@@ -541,6 +542,13 @@ struct F32
 
 // F32's double-precision counterpart: the same register, half the lanes, and on
 // every backend the same choice of fused multiply-add, min/max and sum order.
+//
+// It alone has `truncate`, which rounds each lane toward zero, and `storeTruncated`,
+// which writes the same values as `lanes` 32-bit integers. Both convert through
+// an integer, once when used together, so every truncated value has to fit in an
+// std::int32_t: for any other lane, and for NaN, each backend gives a different
+// result, and on the scalar one the conversion is undefined behaviour. Lanes
+// between -1 and 0 become +0, never -0.
 struct F64
 {
 #if defined(ESIMD_VECTOR_WASM)
@@ -573,6 +581,16 @@ struct F64
     }
 
     static F64 sqrt(F64 a) { return {wasm_f64x2_sqrt(a.v)}; }
+
+    static F64 truncate(F64 a)
+    {
+        return {wasm_f64x2_convert_low_i32x4(wasm_i32x4_trunc_sat_f64x2_zero(a.v))};
+    }
+
+    static void storeTruncated(std::int32_t* p, F64 a)
+    {
+        wasm_v128_store64_lane(p, wasm_i32x4_trunc_sat_f64x2_zero(a.v), 0);
+    }
 
     static F64 interleaveLow(F64 a, F64 b)
     {
@@ -624,6 +642,16 @@ struct F64
     F64 fnma(F64 a, F64 b) const { return {_mm512_fnmadd_pd(a.v, b.v, v)}; }
 
     static F64 sqrt(F64 a) { return {_mm512_sqrt_pd(a.v)}; }
+
+    static F64 truncate(F64 a)
+    {
+        return {_mm512_cvtepi32_pd(_mm512_cvttpd_epi32(a.v))};
+    }
+
+    static void storeTruncated(std::int32_t* p, F64 a)
+    {
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(p), _mm512_cvttpd_epi32(a.v));
+    }
 
     // In a two-source permute, indices 8 to 15 select from b.
     static F64 interleaveLow(F64 a, F64 b)
@@ -697,6 +725,16 @@ struct F64
 
     static F64 sqrt(F64 a) { return {_mm256_sqrt_pd(a.v)}; }
 
+    static F64 truncate(F64 a)
+    {
+        return {_mm256_cvtepi32_pd(_mm256_cvttpd_epi32(a.v))};
+    }
+
+    static void storeTruncated(std::int32_t* p, F64 a)
+    {
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(p), _mm256_cvttpd_epi32(a.v));
+    }
+
     static F64 interleaveLow(F64 a, F64 b)
     {
         const auto even = _mm256_unpacklo_pd(a.v, b.v);
@@ -761,6 +799,13 @@ struct F64
 
     static F64 sqrt(F64 a) { return {_mm_sqrt_pd(a.v)}; }
 
+    static F64 truncate(F64 a) { return {_mm_cvtepi32_pd(_mm_cvttpd_epi32(a.v))}; }
+
+    static void storeTruncated(std::int32_t* p, F64 a)
+    {
+        _mm_storel_epi64(reinterpret_cast<__m128i*>(p), _mm_cvttpd_epi32(a.v));
+    }
+
     static F64 interleaveLow(F64 a, F64 b) { return {_mm_unpacklo_pd(a.v, b.v)}; }
     static F64 interleaveHigh(F64 a, F64 b) { return {_mm_unpackhi_pd(a.v, b.v)}; }
     static F64 deinterleaveEven(F64 a, F64 b) { return {_mm_unpacklo_pd(a.v, b.v)}; }
@@ -796,6 +841,15 @@ struct F64
     F64 fnma(F64 a, F64 b) const { return {vfmsq_f64(v, a.v, b.v)}; }
 
     static F64 sqrt(F64 a) { return {vsqrtq_f64(a.v)}; }
+
+    // Through an integer, as on the other backends: vrndq_f64 would keep the sign
+    // of a zero that they drop.
+    static F64 truncate(F64 a) { return {vcvtq_f64_s64(vcvtq_s64_f64(a.v))}; }
+
+    static void storeTruncated(std::int32_t* p, F64 a)
+    {
+        vst1_s32(p, vmovn_s64(vcvtq_s64_f64(a.v)));
+    }
 
     static F64 interleaveLow(F64 a, F64 b) { return {vzip1q_f64(a.v, b.v)}; }
     static F64 interleaveHigh(F64 a, F64 b) { return {vzip2q_f64(a.v, b.v)}; }
@@ -899,6 +953,20 @@ struct F64
         for (int i = 0; i < lanes; ++i)
             result.v[i] = std::sqrt(a.v[i]);
         return result;
+    }
+
+    static F64 truncate(F64 a)
+    {
+        F64 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = static_cast<std::int32_t>(a.v[i]);
+        return result;
+    }
+
+    static void storeTruncated(std::int32_t* p, F64 a)
+    {
+        for (int i = 0; i < lanes; ++i)
+            p[i] = static_cast<std::int32_t>(a.v[i]);
     }
 
     static F64 interleaveLow(F64 a, F64 b) { return {{a.v[0], b.v[0]}}; }
@@ -1067,6 +1135,76 @@ inline void transpose(std::array<F64, F64::lanes>& rows)
     const auto high = F64::interleaveHigh(rows[0], rows[1]);
     rows[0] = low;
     rows[1] = high;
+#endif
+}
+
+// Loads the four consecutive floats at base + offsets[i] for each lane i, and
+// returns them by position: lane i of element j is base[offsets[i] + j]. Reads
+// F32::lanes offsets, and no float outside those groups of four.
+inline std::array<F32, 4> loadFours(const float* base, const std::int32_t* offsets)
+{
+#if defined(ESIMD_VECTOR_AVX512)
+    // Each 128-bit quarter of a row holds one group, and is transposed with the
+    // same quarter of the other rows.
+    const auto row = [&](int first)
+    {
+        const auto group = [&](int lane)
+        { return _mm_loadu_ps(base + offsets[first + lane]); };
+
+        auto groups = _mm512_castps128_ps512(group(0));
+        groups = _mm512_insertf32x4(groups, group(4), 1);
+        groups = _mm512_insertf32x4(groups, group(8), 2);
+        return _mm512_insertf32x4(groups, group(12), 3);
+    };
+
+    const auto a = row(0);
+    const auto b = row(1);
+    const auto c = row(2);
+    const auto d = row(3);
+
+    const auto ab01 = _mm512_unpacklo_ps(a, b);
+    const auto ab23 = _mm512_unpackhi_ps(a, b);
+    const auto cd01 = _mm512_unpacklo_ps(c, d);
+    const auto cd23 = _mm512_unpackhi_ps(c, d);
+
+    constexpr auto lowPairs = _MM_SHUFFLE(1, 0, 1, 0);
+    constexpr auto highPairs = _MM_SHUFFLE(3, 2, 3, 2);
+    return {F32 {_mm512_shuffle_ps(ab01, cd01, lowPairs)},
+            F32 {_mm512_shuffle_ps(ab01, cd01, highPairs)},
+            F32 {_mm512_shuffle_ps(ab23, cd23, lowPairs)},
+            F32 {_mm512_shuffle_ps(ab23, cd23, highPairs)}};
+#elif defined(ESIMD_VECTOR_AVX2)
+    // As above, with a group in each 128-bit half.
+    const auto row = [&](int first)
+    {
+        const auto low = _mm_loadu_ps(base + offsets[first]);
+        const auto high = _mm_loadu_ps(base + offsets[first + 4]);
+        return _mm256_insertf128_ps(_mm256_castps128_ps256(low), high, 1);
+    };
+
+    const auto a = row(0);
+    const auto b = row(1);
+    const auto c = row(2);
+    const auto d = row(3);
+
+    const auto ab01 = _mm256_unpacklo_ps(a, b);
+    const auto ab23 = _mm256_unpackhi_ps(a, b);
+    const auto cd01 = _mm256_unpacklo_ps(c, d);
+    const auto cd23 = _mm256_unpackhi_ps(c, d);
+
+    constexpr auto lowPairs = _MM_SHUFFLE(1, 0, 1, 0);
+    constexpr auto highPairs = _MM_SHUFFLE(3, 2, 3, 2);
+    return {F32 {_mm256_shuffle_ps(ab01, cd01, lowPairs)},
+            F32 {_mm256_shuffle_ps(ab01, cd01, highPairs)},
+            F32 {_mm256_shuffle_ps(ab23, cd23, lowPairs)},
+            F32 {_mm256_shuffle_ps(ab23, cd23, highPairs)}};
+#else
+    auto rows = std::array<F32, 4> {F32::load(base + offsets[0]),
+                                    F32::load(base + offsets[1]),
+                                    F32::load(base + offsets[2]),
+                                    F32::load(base + offsets[3])};
+    transpose(rows);
+    return rows;
 #endif
 }
 
