@@ -1,5 +1,8 @@
+#include "InterpolationKernels.h"
+
 #include <ESIMD/Backends.h>
 #include <ESIMD/ESIMD.h>
+#include <ESIMD/KernelTiers.h>
 
 #include <ea_data_structures/ea_data_structures.h>
 
@@ -648,10 +651,86 @@ void benchFindFirst(int count)
 #endif
     std::printf("\n");
 }
+
+// Resamples a 5 second, 48 kHz source block by block. The positions of one block
+// are reused with the source pointer moved along, so that they stay in the cache
+// as a caller's would, while the source streams through it.
+void benchInterpolation(int blockSize, double ratio)
+{
+    constexpr auto size = 5 * 48'000;
+    constexpr auto firstPoint = 1.25;
+    constexpr auto lastTap = 3;
+
+    auto source = Floats(size);
+    for (int i = 0; i < size; ++i)
+        source[i] = std::sin(static_cast<float>(i % 4800) * 0.05f);
+
+    auto positions = EA::Vector<double>(blockSize);
+    for (int i = 0; i < blockSize; ++i)
+        positions[i] = (firstPoint + i * ratio) / (size - 1);
+
+    const auto blockSpan = blockSize * ratio;
+    const auto blocks = static_cast<int>((size - lastTap - firstPoint) / blockSpan);
+    const auto samples = static_cast<long long>(blocks) * blockSize;
+
+    auto out = Floats(blockSize);
+
+    const auto nsPerSample = [&](esimd::bench::InterpolateFn interpolate)
+    {
+        const auto pass = [&]
+        {
+            for (int block = 0; block < blocks; ++block)
+                interpolate(source.data() + static_cast<int>(block * blockSpan),
+                            size,
+                            positions.data(),
+                            out.data(),
+                            blockSize);
+        };
+
+        auto bestMs = timeMs(40, bytes(source), 1, bytes(out), pass);
+        for (int repeat = 0; repeat < 7; ++repeat)
+            bestMs =
+                std::min(bestMs, timeMs(40, bytes(source), 1, bytes(out), pass));
+        return bestMs * 1e6 / static_cast<double>(samples);
+    };
+
+    using esimd::bench::InterpolationKernels;
+    for (const auto& kernels: esimd::runnableKernels<InterpolationKernels>())
+    {
+        const auto scalarNs = nsPerSample(kernels.scalar);
+        const auto scalarLookupNs = nsPerSample(kernels.scalarLookup);
+        const auto vectorLookupNs = nsPerSample(kernels.vectorLookup);
+
+        std::printf("  block %3d, ratio %.4f, %2d lanes | scalar %.3f ns/sample"
+                    " | scalar lookup %.3f %5.2fx | vector lookup %.3f %5.2fx\n",
+                    blockSize,
+                    ratio,
+                    kernels.lanes,
+                    scalarNs,
+                    scalarLookupNs,
+                    scalarNs / scalarLookupNs,
+                    vectorLookupNs,
+                    scalarNs / vectorLookupNs);
+    }
+}
+
+void benchInterpolations()
+{
+    std::printf("\nCatmull-Rom interpolation, compiled per kernel tier:\n");
+    for (int blockSize: {64, 512})
+        for (double ratio: {1.0, 1.0595})
+            benchInterpolation(blockSize, ratio);
+}
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    if (argc > 1 && std::strcmp(argv[1], "interpolation") == 0)
+    {
+        benchInterpolations();
+        return 0;
+    }
+
 #if defined(_MSC_VER) && !defined(NDEBUG)
     std::printf("Note: MSVC Debug -- the kernels are /O2 but this benchmark "
                 "harness is /Od; build Release for the cleanest numbers.\n\n");
@@ -695,6 +774,8 @@ int main()
 
     std::printf("\nmath functions on 4096 elements (std:: scalar vs ESIMD):\n");
     benchMath(4096);
+
+    benchInterpolations();
 
     std::printf("\nchecksum %llu\n", static_cast<unsigned long long>(gSink));
     return 0;

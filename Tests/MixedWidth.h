@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 namespace esimd::tests
 {
 
@@ -26,10 +28,24 @@ struct WidthKernels
     void (*transpose)(Sample* square) noexcept;
 };
 
+// Every count is a multiple of the lanes of an F32.
+struct ConversionKernels
+{
+    void (*truncate)(const double* in, double* out, int count) noexcept;
+    void (*storeTruncated)(const double* in, std::int32_t* out, int count) noexcept;
+
+    // Element j of the group at offsets[i] goes to out[j * count + i].
+    void (*loadFours)(const float* base,
+                      const std::int32_t* offsets,
+                      float* out,
+                      int count) noexcept;
+};
+
 struct MixedWidthKernels
 {
     WidthKernels<float> floats;
     WidthKernels<double> doubles;
+    ConversionKernels conversions;
 };
 
 // Called by every export of MixedWidthKernels.

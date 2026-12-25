@@ -31,8 +31,11 @@ values so a fused and an unfused multiply-add agree, as do
 `ESIMD/doubleVectorKeepsDoublePrecision` fails if `F64` rounds to float.
 `Tests/MixedWidthTests.cpp` checks one set of `Vector.h` kernels, added with
 `esimd_target_kernel_sources` and so compiled both at the baseline and for AVX2 in
-the same binary, each against scalar loops. It also checks which kernels
-`KernelTiers.h` offers (two where the AVX2 tests can run, one elsewhere), that
+the same binary, each against scalar loops. `Tests/ConversionTests.cpp` checks
+the same file's truncation and `loadFours` kernels on every tier, the loads at
+both ends of memory that has an unreadable page on either side
+(`GuardedFloats.h`; ordinary memory on WebAssembly). `MixedWidthTests.cpp` also
+checks which kernels `KernelTiers.h` offers (two where the AVX2 tests can run, one elsewhere), that
 they are ordered by lane count, and that repeated lookups return the same stored
 kernel and export each tier once.
 `Tests/Avx2SourceTests.cpp` calls a fused multiply-add in a file added with
@@ -44,5 +47,7 @@ Under Emscripten the tests and the benchmark link with
 `Tests/ESIMDBench.cpp` times the scalar reference against the active backend
 and disables auto-vectorization on its reference loops so the comparison shows
 the SIMD win. Its math rows time each backend, with an `avx512` column where the
-CPU has it. Both use `EA::Vector`/`EA::Array`/`EA::Span` from
+CPU has it. Its interpolation rows, which `ESIMDBench interpolation` runs alone,
+time the kernels of `Tests/InterpolationKernels.cpp` on every tier. The tests and
+the benchmark use `EA::Vector`/`EA::Array`/`EA::Span` from
 ea_data_structures as the buffer types `Ops.h` is exercised with.
