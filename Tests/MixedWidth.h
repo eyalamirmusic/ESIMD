@@ -32,4 +32,7 @@ struct MixedWidthKernels
     WidthKernels<double> doubles;
 };
 
+// Called by every export of MixedWidthKernels.
+void countKernelExport() noexcept;
+
 } // namespace esimd::tests

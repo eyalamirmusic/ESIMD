@@ -59,8 +59,12 @@ function(_esimd_add_isa_sources target options)
 endfunction()
 
 # Shared by the library's own Tu/Avx2.cpp and esimd_target_avx2_sources.
+#
+# The flags must only add to the target's own, or a kernel tier could come out
+# narrower than the baseline. On clang-cl the last /arch wins, so /arch:AVX2 would
+# take AVX-512 away from a target built with it; cl keeps the widest.
 function(_esimd_add_avx2_sources target extra_options)
-    if (MSVC)
+    if (MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         set(options /arch:AVX2)
     else ()
         set(options -mavx2 -mfma)
@@ -110,6 +114,9 @@ endfunction()
 # Compiles each source once per instruction set the target can carry: at the
 # target's own settings, and again wherever esimd_target_avx2_sources would add a
 # file. <ESIMD/KernelTiers.h> exports each compile and chooses at runtime.
+#
+# This call never compiles for more than those two: consumers are promised that a
+# later tier has to be asked for (docs/claude/CMakeRules.md).
 #
 # One target cannot compile one file under two sets of flags, so the second
 # compile is a generated file that includes the source. Properties set on the

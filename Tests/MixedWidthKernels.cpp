@@ -118,6 +118,8 @@ namespace esimd
 tests::MixedWidthKernels
     exportKernel(KernelFor<tests::MixedWidthKernels, ThisTier>) noexcept
 {
+    tests::countKernelExport();
+
     return {tests::makeWidthKernels<F32, float>(),
             tests::makeWidthKernels<F64, double>()};
 }
