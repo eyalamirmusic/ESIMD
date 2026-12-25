@@ -1,3 +1,5 @@
+#include "IsaTiers.h"
+
 #include <ESIMD/Backends.h>
 #include <ESIMD/Dispatch/CpuFeatures.h>
 #include <ESIMD/Ops.h>
@@ -222,10 +224,12 @@ auto tBaselineSwapMatchesScalar = test("ESIMD/baselineSwapMatchesScalar") = []
 
 auto tAvx2SwapMatchesScalar = test("ESIMD/avx2SwapMatchesScalar") = []
 {
+    if (esimd::tests::canTestAvx2())
+    {
 #if defined(ESIMD_HAS_AVX2)
-    if (esimd::cpu::hasAvx2Fma())
         checkSwapAgainstScalar(&esimd::backends::swapRedBlue_avx2);
 #endif
+    }
 };
 
 auto tSwapDispatchMatchesScalar = test("ESIMD/swapDispatchMatchesScalar") = []
@@ -256,10 +260,12 @@ auto tBaselineSwapInPlaceMatchesScalar =
 
 auto tAvx2SwapInPlaceMatchesScalar = test("ESIMD/avx2SwapInPlaceMatchesScalar") = []
 {
+    if (esimd::tests::canTestAvx2())
+    {
 #if defined(ESIMD_HAS_AVX2)
-    if (esimd::cpu::hasAvx2Fma())
         checkSwapInPlaceAgainstScalar(&esimd::backends::swapRedBlue_avx2);
 #endif
+    }
 };
 
 auto tSwapDispatchInPlaceMatchesScalar =
@@ -698,13 +704,15 @@ EA::Vector<ScanBackend> scanBackends()
                   &esimd::backends::findFirst_sse2,
                   &esimd::backends::findFirstNot_sse2,
                   &esimd::backends::countOf_sse2});
+    if (esimd::tests::canTestAvx2())
+    {
 #if defined(ESIMD_HAS_AVX2)
-    if (esimd::cpu::hasAvx2Fma())
         backends.add({"avx2",
                       &esimd::backends::findFirst_avx2,
                       &esimd::backends::findFirstNot_avx2,
                       &esimd::backends::countOf_avx2});
 #endif
+    }
 #elif defined(__aarch64__) || defined(_M_ARM64)
     backends.add({"neon",
                   &esimd::backends::findFirst_neon,
@@ -1018,8 +1026,9 @@ EA::Vector<MathFunction> mathFunctions()
                 &sin_sse2,
                 &cos_sse2,
                 &tanh_sse2});
+    if (esimd::tests::canTestAvx2())
+    {
 #if defined(ESIMD_HAS_AVX2)
-    if (esimd::cpu::hasAvx2Fma())
         addBackend(functions,
                    {&exp_avx2,
                     &exp2_avx2,
@@ -1029,8 +1038,10 @@ EA::Vector<MathFunction> mathFunctions()
                     &cos_avx2,
                     &tanh_avx2});
 #endif
+    }
+    if (esimd::tests::canTestAvx512())
+    {
 #if defined(ESIMD_HAS_AVX512)
-    if (esimd::cpu::hasAvx512())
         addBackend(functions,
                    {&exp_avx512,
                     &exp2_avx512,
@@ -1040,6 +1051,7 @@ EA::Vector<MathFunction> mathFunctions()
                     &cos_avx512,
                     &tanh_avx512});
 #endif
+    }
 #elif defined(__aarch64__) || defined(_M_ARM64)
     addBackend(functions,
                {&exp_neon,
@@ -1320,10 +1332,10 @@ auto tEveryMathBackendMatchesScalar =
 // Every tail length after zero to three full 16-lane vectors, then a long run.
 auto tAvx512MathMatchesScalar = test("ESIMD/avx512MathMatchesScalar") = []
 {
-#if defined(ESIMD_HAS_AVX512)
-    if (!esimd::cpu::hasAvx512())
+    if (!esimd::tests::canTestAvx512())
         return;
 
+#if defined(ESIMD_HAS_AVX512)
     using namespace esimd::backends;
     const auto checkAgainst = [](MathFn scalar, MathFn avx512)
     {

@@ -28,8 +28,11 @@ which the dispatcher declines (see `CMakeRules.md`): the public functions run on
 AVX2 there, while `ESIMD/avx512MathMatchesScalar` still calls the AVX-512 ones
 directly. So these three lanes are the ones sure to run the library's AVX-512
 math functions, and only the Linux two reach them by dispatch. The other x64 lanes compile
-`Avx512.cpp` too, but its test skips silently unless the runner's CPU happens to
-have AVX-512; that includes the only x64 clang-cl lane. The macOS, ARM64 and
+`Avx512.cpp` too, but its test skips unless the runner's CPU happens to
+have AVX-512; that includes the only x64 clang-cl lane. The test step sets
+`ESIMD_REQUIRE_AVX2=1` on every x64 lane and `ESIMD_REQUIRE_AVX512=1` on the
+three SDE ones, so there a missing tier fails instead of skipping (see
+`Tests.md`). The macOS, ARM64 and
 WebAssembly lanes do not build the file. Two WebAssembly
 lanes (Emscripten pinned by `EMSDK_VERSION` through
 `emscripten-core/setup-emsdk`, ccache in depend mode too) build with

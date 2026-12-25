@@ -1,6 +1,5 @@
 #include "Avx2Source.h"
-
-#include <ESIMD/Cpu.h>
+#include "IsaTiers.h"
 
 #include <NanoTest/NanoTest.h>
 
@@ -13,7 +12,7 @@ namespace
 
 auto tConsumerAvx2SourceRuns = test("ESIMD/consumerAvx2SourceRuns") = []
 {
-    if (!esimd::cpu::hasAvx2Fma())
+    if (!esimd::tests::canTestAvx2())
         return;
 
     // (1 + e)(1 - e) - 1 is -e^2 when fused; a rounded product gives 0.

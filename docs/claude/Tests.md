@@ -5,12 +5,16 @@ against the scalar oracle — the red/blue swap, the byte scans and the math
 functions at counts chosen to straddle every lane width (zero, sub-lane, exact
 multiples and odd remainders), the resize and the warp over a fixed list of image
 sizes — and the dispatched entry
-points against the oracle again. An AVX2 case self-skips on a CPU without it, and
+points against the oracle again. An AVX2 case self-skips on a CPU or in a build without it, and
 so does `ESIMD/avx512MathMatchesScalar`, which checks the seven AVX-512 math
-functions. The skip is silent: a pass does not show that the tier ran (the
-benchmark's header line says whether the CPU has it, not whether the dispatcher
-uses it). `ESIMD/avx512DispatchNeedsFullClock` checks that choice on made-up
-feature sets, so it runs on every machine.
+functions. A skipped case still counts as passed, but `Tests/IsaTiers.h`, which
+every such case goes through, prints one line per tier and process, such as
+`AVX-512 tests skipped: this CPU lacks it` or `AVX2 tests skipped: not compiled
+in`. ctest hides the output of a passing test, so run `ESIMDTests` directly or
+pass `-V` to see it. With `ESIMD_REQUIRE_AVX2=1` or `ESIMD_REQUIRE_AVX512=1` in
+the environment, those cases fail instead of skipping. Neither says which tier
+the dispatcher uses; `ESIMD/avx512DispatchNeedsFullClock` checks that choice on
+made-up feature sets, so it runs on every machine.
 `ESIMD/vectorMatchesScalarLoop` and `ESIMD/doubleVectorMatchesScalarLoop`
 exercise `Vector.h` at the test target's own width, with exact small-integer
 values so a fused and an unfused multiply-add agree, as do
