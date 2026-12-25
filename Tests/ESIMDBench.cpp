@@ -402,6 +402,20 @@ void benchArrayOps(int count)
         [&] { scalarMultiplyAdd(a.data(), b.data(), c.data(), out.data(), count); },
         [&]
         { esimd::multiplyAdd(a.data(), b.data(), c.data(), out.data(), count); });
+    row(
+        "add in place",
+        [&] { scalarAdd(out.data(), b.data(), out.data(), count); },
+        [&] { esimd::add(out.data(), b.data(), out.data(), count); });
+    row(
+        "scale in place",
+        [&] { scalarMultiplyByScalar(out.data(), -1.f, out.data(), count); },
+        [&] { esimd::multiplyByScalar(out.data(), -1.f, out.data(), count); });
+    row(
+        "accumulate",
+        [&]
+        { scalarMultiplyAdd(a.data(), b.data(), out.data(), out.data(), count); },
+        [&]
+        { esimd::multiplyAdd(a.data(), b.data(), out.data(), out.data(), count); });
 }
 
 // Non-vectorized std:: references for the math functions.
