@@ -272,6 +272,150 @@ auto tSwapDispatchInPlaceMatchesScalar =
     test("ESIMD/swapDispatchInPlaceMatchesScalar") = []
 { checkSwapInPlaceAgainstScalar(&esimd::swapRedBlue); };
 
+namespace
+{
+using UnpremultiplyFn = void (*)(const std::uint8_t*, std::uint8_t*, int);
+
+int unpremultipliedReference(int colour, int alpha)
+{
+    if (alpha == 0)
+        return 0;
+
+    return std::min(255, (colour * 255 + alpha / 2) / alpha);
+}
+
+Pixels unpremultiplyReference(const Pixels& in)
+{
+    auto out = in;
+    for (int i = 0; i < out.size(); ++i)
+        if (i % 4 != 3)
+            out[i] = static_cast<std::uint8_t>(
+                unpremultipliedReference(in[i], in[i - i % 4 + 3]));
+    return out;
+}
+
+// Every (colour, alpha) pair in every colour channel, colours above their alpha
+// included. Each run of 256 pixels holds one colour in byte 0 and every alpha.
+Pixels makeEveryColourAndAlpha()
+{
+    auto data = Pixels(256 * 256 * 4);
+    for (int pixel = 0; pixel < 256 * 256; ++pixel)
+    {
+        const auto colour = pixel / 256;
+        data[pixel * 4 + 0] = static_cast<std::uint8_t>(colour);
+        data[pixel * 4 + 1] = static_cast<std::uint8_t>(255 - colour);
+        data[pixel * 4 + 2] = static_cast<std::uint8_t>(colour ^ 0x55);
+        data[pixel * 4 + 3] = static_cast<std::uint8_t>(pixel % 256);
+    }
+    return data;
+}
+
+// Runs of opaque pixels of every length up to 20, each ended by a translucent
+// or transparent one, so vectors come wholly opaque and mixed in every way.
+Pixels makeMixedOpacity(int pixelCount)
+{
+    auto data = makePixels(pixelCount);
+    auto untilTranslucent = 0;
+    auto runLength = 0;
+
+    for (int pixel = 0; pixel < pixelCount; ++pixel)
+    {
+        if (untilTranslucent > 0)
+        {
+            data[pixel * 4 + 3] = 255;
+            --untilTranslucent;
+            continue;
+        }
+
+        data[pixel * 4 + 3] = static_cast<std::uint8_t>((runLength * 97) % 255);
+        runLength = (runLength + 1) % 21;
+        untilTranslucent = runLength;
+    }
+    return data;
+}
+
+Pixels makeOpaque(int pixelCount)
+{
+    auto data = makePixels(pixelCount);
+    for (int pixel = 0; pixel < pixelCount; ++pixel)
+        data[pixel * 4 + 3] = 255;
+    return data;
+}
+
+void checkUnpremultiply(UnpremultiplyFn fn, const Pixels& in)
+{
+    // Guard bytes after the last pixel catch a write past the end.
+    constexpr auto guardBytes = 32;
+    constexpr auto guard = std::uint8_t {0xA5};
+    const auto count = in.size() / 4;
+
+    auto separate = Pixels(in.size() + guardBytes);
+    std::fill(separate.begin(), separate.end(), guard);
+    auto inPlace = separate;
+    std::copy(in.begin(), in.end(), inPlace.begin());
+
+    auto oracle = Pixels(in.size());
+    esimd::backends::unpremultiplyRgba8_scalar(in.data(), oracle.data(), count);
+    check(oracle == unpremultiplyReference(in));
+
+    fn(in.data(), separate.data(), count);
+    fn(inPlace.data(), inPlace.data(), count);
+
+    const auto matches = [&](const Pixels& got)
+    {
+        return std::equal(oracle.begin(), oracle.end(), got.begin())
+               && std::all_of(got.begin() + in.size(),
+                              got.end(),
+                              [](std::uint8_t byte) { return byte == guard; });
+    };
+    check(matches(separate));
+    check(matches(inPlace));
+}
+
+void checkUnpremultiplyOnEveryInput(UnpremultiplyFn fn)
+{
+    checkUnpremultiply(fn, makeEveryColourAndAlpha());
+
+    for (auto count: kSwapSizes)
+    {
+        checkUnpremultiply(fn, makePixels(count));
+        checkUnpremultiply(fn, makeMixedOpacity(count));
+        checkUnpremultiply(fn, makeOpaque(count));
+    }
+}
+} // namespace
+
+auto tScalarUnpremultiplyMatchesFormula =
+    test("ESIMD/scalarUnpremultiplyMatchesFormula") = []
+{ checkUnpremultiplyOnEveryInput(&esimd::backends::unpremultiplyRgba8_scalar); };
+
+auto tBaselineUnpremultiplyMatchesScalar =
+    test("ESIMD/baselineUnpremultiplyMatchesScalar") = []
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    checkUnpremultiplyOnEveryInput(&esimd::backends::unpremultiplyRgba8_sse2);
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    checkUnpremultiplyOnEveryInput(&esimd::backends::unpremultiplyRgba8_neon);
+#elif defined(__wasm_simd128__)
+    checkUnpremultiplyOnEveryInput(&esimd::backends::unpremultiplyRgba8_wasm);
+#endif
+};
+
+auto tAvx2UnpremultiplyMatchesScalar =
+    test("ESIMD/avx2UnpremultiplyMatchesScalar") = []
+{
+    if (esimd::tests::canTestAvx2())
+    {
+#if defined(ESIMD_HAS_AVX2)
+        checkUnpremultiplyOnEveryInput(&esimd::backends::unpremultiplyRgba8_avx2);
+#endif
+    }
+};
+
+auto tUnpremultiplyDispatchMatchesScalar =
+    test("ESIMD/unpremultiplyDispatchMatchesScalar") = []
+{ checkUnpremultiplyOnEveryInput(&esimd::unpremultiplyRgba8); };
+
 auto tConvertBgraToRgbaMatchesReference =
     test("ESIMD/convertBgraToRgbaMatchesReference") = []
 {

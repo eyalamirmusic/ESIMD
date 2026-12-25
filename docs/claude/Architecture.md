@@ -56,10 +56,12 @@ Two halves with opposite compilation rules, and the distinction is the point:
   `Wasm` uses standard SIMD128 only, never relaxed SIMD, whose results are
   implementation-defined. `Avx512` has only `F32` and `I32`, for the math
   functions. `Bits.h` holds internal-linkage stand-ins for `<bit>`.
-- `Kernels/` — the image kernels (`SwapRedBlue`, `Bilinear`, `ResizeBilinear`,
-  `WarpAffine`), each written once as a template over a backend `B`.
-  `SwapRedBlue` processes `B::U32::lanes` pixels at a time and runs the remainder
-  through `Scalar`, which keeps every backend bit-identical to the oracle. The
+- `Kernels/` — the image kernels (`SwapRedBlue`, `Unpremultiply`, `Bilinear`,
+  `ResizeBilinear`, `WarpAffine`), each written once as a template over a backend
+  `B`. `SwapRedBlue` and `Unpremultiply` process `B::U32::lanes` pixels at a time
+  and run the remainder through `Scalar`, which keeps every backend bit-identical
+  to the oracle. `Unpremultiply` divides in `F32` lanes, with a reciprocal biased
+  upwards so that truncating gives the integer quotient. The
   resize and the warp locate each pixel's taps in scalar code, blend
   `B::F4::pixels` pixels at a time and also finish the remainder through `Scalar`.
   `FindByte.h` holds the byte scans and `Math.h` the elementwise math
@@ -84,8 +86,8 @@ Two halves with opposite compilation rules, and the distinction is the point:
   into a function pointer; only the math functions go above AVX2, and only if
   `shouldDispatchAvx512` (`CpuFeatures.h`), stricter than `hasAvx512`. That pointer is
   a deliberate, non-inlinable boundary between baseline and AVX2/AVX-512 code.
-  `swapRedBlue`, `resizeBilinear`, `warpAffineInverse` and the byte scans run
-  their AVX2 code on an AVX-512 machine too.
+  `swapRedBlue`, `unpremultiplyRgba8`, `resizeBilinear`, `warpAffineInverse` and
+  the byte scans run their AVX2 code on an AVX-512 machine too.
 - `Backends.h` — the per-backend entry points, and the one header of this half,
   besides the arch-guarded ones in `Backend/`, with per-architecture
   conditionals. This half's public interface carries none; `Vector.h`, the other

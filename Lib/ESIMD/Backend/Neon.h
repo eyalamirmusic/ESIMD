@@ -73,6 +73,21 @@ struct Neon
             return {vshrq_n_u32(v, N)};
         }
 
+        U32 minBytes(U32 o) const
+        {
+            return {vreinterpretq_u32_u8(
+                vminq_u8(vreinterpretq_u8_u32(v), vreinterpretq_u8_u32(o.v)))};
+        }
+
+        U32 repeatTopByte() const
+        {
+            const auto bytes = vreinterpretq_u8_u32(v);
+            const auto pairs = vreinterpretq_u16_u8(vtrn2q_u8(bytes, bytes));
+            return {vreinterpretq_u32_u16(vtrn2q_u16(pairs, pairs))};
+        }
+
+        bool allEqual(U32 o) const { return vminvq_u32(vceqq_u32(v, o.v)) != 0; }
+
         static U32 broadcast(std::uint32_t x) { return {vdupq_n_u32(x)}; }
 
         static U32 load(const std::uint8_t* p)
@@ -146,6 +161,9 @@ struct Neon
         {
             return {vshrq_n_s32(v, N)};
         }
+
+        static I32 fromUnsigned(U32 a) { return {vreinterpretq_s32_u32(a.v)}; }
+        U32 asUnsigned() const { return {vreinterpretq_u32_s32(v)}; }
 
         static I32 broadcast(std::int32_t x) { return {vdupq_n_s32(x)}; }
 

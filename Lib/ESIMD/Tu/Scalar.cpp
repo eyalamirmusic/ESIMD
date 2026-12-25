@@ -4,6 +4,7 @@
 #include "../Kernels/Math.h"
 #include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
+#include "../Kernels/Unpremultiply.h"
 #include "../Kernels/WarpAffine.h"
 
 // Scalar backend entry points. Always compiled, on every architecture: it is
@@ -14,6 +15,13 @@ namespace esimd::backends
 void swapRedBlue_scalar(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 {
     kernels::swapRedBlueImpl<backend::Scalar>(in, out, pixelCount);
+}
+
+void unpremultiplyRgba8_scalar(const std::uint8_t* in,
+                               std::uint8_t* out,
+                               int pixelCount)
+{
+    kernels::unpremultiplyRgba8Impl<backend::Scalar>(in, out, pixelCount);
 }
 
 void resizeBilinear_scalar(const std::uint8_t* src,

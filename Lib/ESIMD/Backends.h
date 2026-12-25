@@ -16,6 +16,9 @@ namespace esimd::backends
 {
 
 void swapRedBlue_scalar(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void unpremultiplyRgba8_scalar(const std::uint8_t* in,
+                               std::uint8_t* out,
+                               int pixelCount);
 
 void resizeBilinear_scalar(const std::uint8_t* src,
                            int srcWidth,
@@ -48,6 +51,9 @@ void fastCos_scalar(const float* a, float* out, int count);
 
 #if defined(__x86_64__) || defined(_M_X64)
 void swapRedBlue_sse2(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void unpremultiplyRgba8_sse2(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount);
 void resizeBilinear_sse2(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -75,6 +81,9 @@ void fastSin_sse2(const float* a, float* out, int count);
 void fastCos_sse2(const float* a, float* out, int count);
 #if defined(ESIMD_HAS_AVX2)
 void swapRedBlue_avx2(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void unpremultiplyRgba8_avx2(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount);
 void resizeBilinear_avx2(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -114,6 +123,9 @@ void fastCos_avx512(const float* a, float* out, int count);
 #endif
 #elif defined(__aarch64__) || defined(_M_ARM64)
 void swapRedBlue_neon(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void unpremultiplyRgba8_neon(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount);
 void resizeBilinear_neon(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -145,6 +157,9 @@ void fastCos_neon(const float* a, float* out, int count);
 // -msimd128 is a PUBLIC flag of the target, so every includer sees the same
 // declarations the library was built with.
 void swapRedBlue_wasm(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+void unpremultiplyRgba8_wasm(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount);
 void resizeBilinear_wasm(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,

@@ -360,6 +360,130 @@ void benchSwap(long long pixels)
     std::printf("\n");
 }
 
+SwapFn baselineUnpremultiply()
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    return &esimd::backends::unpremultiplyRgba8_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &esimd::backends::unpremultiplyRgba8_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::unpremultiplyRgba8_wasm;
+#else
+    return &esimd::backends::unpremultiplyRgba8_scalar;
+#endif
+}
+
+// What a caller would write by hand: a table of rounded-up 24-bit reciprocals
+// and an early out for opaque pixels.
+void tableUnpremultiply(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
+{
+    static const auto reciprocals = []
+    {
+        auto table = EA::Array<std::uint32_t, 256> {};
+        for (int alpha = 1; alpha < 256; ++alpha)
+            table[alpha] =
+                static_cast<std::uint32_t>(((1 << 24) + alpha - 1) / alpha);
+        return table;
+    }();
+
+    ESIMD_NO_VECTORIZE
+    for (int pixel = 0; pixel < pixelCount; ++pixel, in += 4, out += 4)
+    {
+        const auto alpha = in[3];
+        if (alpha == 255)
+        {
+            std::memcpy(out, in, 4);
+            continue;
+        }
+
+        const auto reciprocal = std::uint64_t {reciprocals[alpha]};
+        const auto straighten = [&](int colour)
+        {
+            const auto numerator =
+                static_cast<std::uint64_t>(colour * 255 + alpha / 2);
+            return static_cast<std::uint8_t>(std::min<std::uint64_t>(
+                (numerator * reciprocal) >> 24, std::uint64_t {255}));
+        };
+
+        out[0] = straighten(in[0]);
+        out[1] = straighten(in[1]);
+        out[2] = straighten(in[2]);
+        out[3] = alpha;
+    }
+}
+
+enum class Opacity
+{
+    Opaque,
+    Translucent,
+    Mixed
+};
+
+// Mixed is a sprite sheet's shape: 64-pixel rows with a transparent margin, an
+// opaque middle and four translucent pixels at each edge between them.
+int benchAlpha(Opacity opacity, int pixel)
+{
+    if (opacity == Opacity::Opaque)
+        return 255;
+
+    const auto translucent = 1 + (pixel * 7) % 254;
+    if (opacity == Opacity::Translucent)
+        return translucent;
+
+    const auto fromEdge = std::min(pixel % 64, 63 - pixel % 64);
+    if (fromEdge < 10)
+        return 0;
+    return fromEdge < 14 ? translucent : 255;
+}
+
+Pixels makePremultiplied(Opacity opacity, int pixelCount)
+{
+    auto data = makeBuffer(pixelCount * 4);
+    for (int pixel = 0; pixel < pixelCount; ++pixel)
+    {
+        const auto alpha = benchAlpha(opacity, pixel);
+        for (int c = 0; c < 3; ++c)
+            data[pixel * 4 + c] =
+                static_cast<std::uint8_t>(data[pixel * 4 + c] * alpha / 255);
+        data[pixel * 4 + 3] = static_cast<std::uint8_t>(alpha);
+    }
+    return data;
+}
+
+void benchUnpremultiply(const char* name, Opacity opacity)
+{
+    constexpr auto count = 1'000'000;
+    constexpr auto iters = 400;
+    auto src = makePremultiplied(opacity, count);
+    auto dst = Pixels(src.size());
+
+    const auto time = [&](SwapFn fn)
+    {
+        return timeMs(iters,
+                      src.data(),
+                      src.size(),
+                      dst.data(),
+                      [&] { fn(src.data(), dst.data(), count); });
+    };
+
+    const auto tableMs = time(&tableUnpremultiply);
+    std::printf("  %-11s | table %8.3f ms %7.1f Mpix/s",
+                name,
+                tableMs,
+                perSec(count, tableMs));
+
+    const auto row = [&](const char* backend, SwapFn fn)
+    { report(backend, count, time(fn), tableMs, "Mpix/s"); };
+
+    row("scalar", &esimd::backends::unpremultiplyRgba8_scalar);
+    row(baselineName(), baselineUnpremultiply());
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+        row("avx2", &esimd::backends::unpremultiplyRgba8_avx2);
+#endif
+    std::printf("\n");
+}
+
 void benchArrayOps(int count)
 {
     auto a = makeFloats(count, 17, 1);
@@ -762,6 +886,11 @@ int main(int argc, char** argv)
     std::printf("\nswapRedBlue:\n");
     for (long long pixels: {1'000'000LL, 8'000'000LL})
         benchSwap(pixels);
+
+    std::printf("\nunpremultiplyRgba8 (reciprocal table vs ESIMD, 1 Mpix):\n");
+    benchUnpremultiply("opaque", Opacity::Opaque);
+    benchUnpremultiply("translucent", Opacity::Translucent);
+    benchUnpremultiply("mixed", Opacity::Mixed);
 
     std::printf("\nfindFirst (quote, backslash or control char at the end):\n");
     for (int count: {64, 4096, 1'000'000})

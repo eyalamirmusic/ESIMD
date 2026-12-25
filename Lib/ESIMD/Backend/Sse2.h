@@ -74,6 +74,20 @@ struct Sse2
             return {_mm_srli_epi32(v, N)};
         }
 
+        U32 minBytes(U32 o) const { return {_mm_min_epu8(v, o.v)}; }
+
+        U32 repeatTopByte() const
+        {
+            const auto single = shr<24>();
+            const auto pair = single | single.shl<8>();
+            return pair | pair.shl<16>();
+        }
+
+        bool allEqual(U32 o) const
+        {
+            return _mm_movemask_epi8(_mm_cmpeq_epi32(v, o.v)) == 0xFFFF;
+        }
+
         static U32 broadcast(std::uint32_t x)
         {
             return {_mm_set1_epi32(static_cast<int>(x))};
@@ -153,6 +167,9 @@ struct Sse2
         {
             return {_mm_srai_epi32(v, N)};
         }
+
+        static I32 fromUnsigned(U32 a) { return {a.v}; }
+        U32 asUnsigned() const { return {v}; }
 
         static I32 broadcast(std::int32_t x) { return {_mm_set1_epi32(x)}; }
 

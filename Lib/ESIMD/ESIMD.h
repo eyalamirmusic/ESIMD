@@ -22,6 +22,14 @@ namespace esimd
 // (in place) but must not otherwise overlap.
 void swapRedBlue(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
 
+// Undo alpha premultiplication over `pixelCount` tightly-packed 8-bit pixels with
+// alpha in byte 3, so RGBA and BGRA alike. Each colour c of a pixel with alpha a
+// becomes min(255, (c * 255 + a / 2) / a) in integer arithmetic, or 0 where a is
+// 0; alpha is copied. A colour above its alpha, which no premultiplied pixel has,
+// gives 255. `in` and `out` may be equal (in place) but must not otherwise
+// overlap.
+void unpremultiplyRgba8(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
+
 // Convert a BGRA8 camera frame to tightly-packed RGBA8 in one pass: swap
 // red/blue and drop any trailing row padding. `src` rows are `srcBytesPerRow`
 // apart (>= width*4); `dst` holds width*height*4 bytes with no padding. This

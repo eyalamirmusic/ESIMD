@@ -64,6 +64,25 @@ struct Scalar
             return {v >> N};
         }
 
+        // The smaller of each pair of unsigned bytes, four to a lane.
+        U32 minBytes(U32 o) const
+        {
+            auto smaller = std::uint32_t {0};
+            for (auto shift = 0; shift < 32; shift += 8)
+            {
+                const auto a = (v >> shift) & 0xFFu;
+                const auto b = (o.v >> shift) & 0xFFu;
+                smaller |= (a < b ? a : b) << shift;
+            }
+            return {smaller};
+        }
+
+        // Each lane's bits 24..31 copied to all four of its bytes.
+        U32 repeatTopByte() const { return {(v >> 24) * 0x01010101u}; }
+
+        // True when every lane equals its counterpart.
+        bool allEqual(U32 o) const { return v == o.v; }
+
         static U32 broadcast(std::uint32_t x) { return {x}; }
 
         static U32 load(const std::uint8_t* p)
@@ -152,6 +171,10 @@ struct Scalar
         {
             return {v >> N};
         }
+
+        // The same bits, read as the other signedness.
+        static I32 fromUnsigned(U32 a) { return {wrap(a.v)}; }
+        U32 asUnsigned() const { return {raw(v)}; }
 
         static I32 broadcast(std::int32_t x) { return {x}; }
 

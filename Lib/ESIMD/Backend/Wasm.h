@@ -64,6 +64,19 @@ struct Wasm
             return {wasm_u32x4_shr(v, N)};
         }
 
+        U32 minBytes(U32 o) const { return {wasm_u8x16_min(v, o.v)}; }
+
+        U32 repeatTopByte() const
+        {
+            return {wasm_i8x16_shuffle(
+                v, v, 3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15)};
+        }
+
+        bool allEqual(U32 o) const
+        {
+            return wasm_i32x4_all_true(wasm_i32x4_eq(v, o.v));
+        }
+
         static U32 broadcast(std::uint32_t x) { return {wasm_u32x4_splat(x)}; }
         static U32 load(const std::uint8_t* p) { return {wasm_v128_load(p)}; }
         static void store(std::uint8_t* p, U32 a) { wasm_v128_store(p, a.v); }
@@ -128,6 +141,9 @@ struct Wasm
         {
             return {wasm_i32x4_shr(v, N)};
         }
+
+        static I32 fromUnsigned(U32 a) { return {a.v}; }
+        U32 asUnsigned() const { return {v}; }
 
         static I32 broadcast(std::int32_t x) { return {wasm_i32x4_splat(x)}; }
 

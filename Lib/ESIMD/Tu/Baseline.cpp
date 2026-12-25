@@ -3,6 +3,7 @@
 #include "../Kernels/Math.h"
 #include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
+#include "../Kernels/Unpremultiply.h"
 #include "../Kernels/WarpAffine.h"
 
 // The per-architecture baseline backend, reached without a special compile
@@ -20,6 +21,13 @@ namespace esimd::backends
 void swapRedBlue_sse2(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 {
     kernels::swapRedBlueImpl<backend::Sse2>(in, out, pixelCount);
+}
+
+void unpremultiplyRgba8_sse2(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount)
+{
+    kernels::unpremultiplyRgba8Impl<backend::Sse2>(in, out, pixelCount);
 }
 
 void resizeBilinear_sse2(const std::uint8_t* src,
@@ -119,6 +127,13 @@ void swapRedBlue_neon(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
     kernels::swapRedBlueImpl<backend::Neon>(in, out, pixelCount);
 }
 
+void unpremultiplyRgba8_neon(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount)
+{
+    kernels::unpremultiplyRgba8Impl<backend::Neon>(in, out, pixelCount);
+}
+
 void resizeBilinear_neon(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -214,6 +229,13 @@ namespace esimd::backends
 void swapRedBlue_wasm(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 {
     kernels::swapRedBlueImpl<backend::Wasm>(in, out, pixelCount);
+}
+
+void unpremultiplyRgba8_wasm(const std::uint8_t* in,
+                             std::uint8_t* out,
+                             int pixelCount)
+{
+    kernels::unpremultiplyRgba8Impl<backend::Wasm>(in, out, pixelCount);
 }
 
 void resizeBilinear_wasm(const std::uint8_t* src,

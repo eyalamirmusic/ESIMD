@@ -32,6 +32,25 @@ SwapFn pickSwapRedBlue() noexcept
 #endif
 }
 
+using UnpremultiplyFn = void (*)(const std::uint8_t*, std::uint8_t*, int);
+
+UnpremultiplyFn pickUnpremultiplyRgba8() noexcept
+{
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return &backends::unpremultiplyRgba8_avx2;
+#endif
+    return &backends::unpremultiplyRgba8_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &backends::unpremultiplyRgba8_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::unpremultiplyRgba8_wasm;
+#else
+    return &backends::unpremultiplyRgba8_scalar;
+#endif
+}
+
 using ResizeFn = void (*)(const std::uint8_t*, int, int, std::uint8_t*, int, int);
 
 ResizeFn pickResizeBilinear() noexcept
@@ -213,6 +232,12 @@ const MathBackend& mathBackend() noexcept
 void swapRedBlue(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 {
     static const SwapFn fn = pickSwapRedBlue();
+    fn(in, out, pixelCount);
+}
+
+void unpremultiplyRgba8(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
+{
+    static const UnpremultiplyFn fn = pickUnpremultiplyRgba8();
     fn(in, out, pixelCount);
 }
 

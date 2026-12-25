@@ -77,6 +77,26 @@ struct Avx2
             return {_mm256_srli_epi32(v, N)};
         }
 
+        U32 minBytes(U32 o) const { return {_mm256_min_epu8(v, o.v)}; }
+
+        U32 repeatTopByte() const
+        {
+            const auto topBytes = _mm256_set_epi32(0x0F0F0F0F,
+                                                   0x0B0B0B0B,
+                                                   0x07070707,
+                                                   0x03030303,
+                                                   0x0F0F0F0F,
+                                                   0x0B0B0B0B,
+                                                   0x07070707,
+                                                   0x03030303);
+            return {_mm256_shuffle_epi8(v, topBytes)};
+        }
+
+        bool allEqual(U32 o) const
+        {
+            return _mm256_movemask_epi8(_mm256_cmpeq_epi32(v, o.v)) == -1;
+        }
+
         static U32 broadcast(std::uint32_t x)
         {
             return {_mm256_set1_epi32(static_cast<int>(x))};
@@ -170,6 +190,9 @@ struct Avx2
         {
             return {_mm256_srai_epi32(v, N)};
         }
+
+        static I32 fromUnsigned(U32 a) { return {a.v}; }
+        U32 asUnsigned() const { return {v}; }
 
         static I32 broadcast(std::int32_t x) { return {_mm256_set1_epi32(x)}; }
 
