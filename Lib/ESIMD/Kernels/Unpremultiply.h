@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Backend/Scalar.h"
+#include "ToFloat.h"
 
 #include <bit>
 
@@ -27,12 +28,6 @@ typename B::F32 roundedUpReciprocal(typename B::F32 alpha)
 {
     using F = typename B::F32;
     return F::broadcast(1.f + 0x1p-19f) / (alpha + F::broadcast(0x1p-30f));
-}
-
-template <class B>
-typename B::F32 toFloat(typename B::U32 lanes)
-{
-    return B::F32::fromInt(B::I32::fromUnsigned(lanes));
 }
 
 // One vector of pixels with premultiplied colour in bytes 0 to 2 and alpha in

@@ -101,6 +101,19 @@ struct Neon
             return {vld1q_u32(reinterpret_cast<const std::uint32_t*>(p))};
         }
 
+        static U32 loadBytes(const std::uint8_t* p)
+        {
+            std::uint32_t packed;
+            std::memcpy(&packed, p, sizeof(packed));
+            const auto bytes = vreinterpret_u8_u32(vdup_n_u32(packed));
+            return {vmovl_u16(vget_low_u16(vmovl_u8(bytes)))};
+        }
+
+        static U32 loadHalves(const std::uint8_t* p)
+        {
+            return {vmovl_u16(vreinterpret_u16_u8(vld1_u8(p)))};
+        }
+
         static void store(std::uint8_t* p, U32 a)
         {
             vst1q_u32(reinterpret_cast<std::uint32_t*>(p), a.v);
@@ -236,6 +249,14 @@ struct Neon
 
         I32 bits() const { return {vreinterpretq_s32_f32(v)}; }
         I32 truncate() const { return {vcvtq_s32_f32(v)}; }
+
+        F32 clamp(F32 low, F32 high) const
+        {
+            return {vminq_f32(vmaxq_f32(v, low.v), high.v)};
+        }
+
+        F32 repeatLow() const { return {vzip1q_f32(v, v)}; }
+        F32 repeatHigh() const { return {vzip2q_f32(v, v)}; }
 
         static F32 fromBits(I32 a) { return {vreinterpretq_f32_s32(a.v)}; }
         static F32 fromInt(I32 a) { return {vcvtq_f32_s32(a.v)}; }

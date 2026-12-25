@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ByteClass.h"
+#include "YuvToRgb.h"
 
 #include <cstdint>
 
@@ -49,6 +50,33 @@ void compositeOverBlackToBgra(const std::uint8_t* src,
 // optimization maximum, independent of the (possibly unoptimized) caller.
 void convertBgraToRgba(const std::uint8_t* src,
                        int srcBytesPerRow,
+                       std::uint8_t* dst,
+                       int width,
+                       int height);
+
+// Convert an NV12 frame to tightly-packed RGBA8 with an alpha of 255. `chroma`
+// holds interleaved Cb, Cr pairs at half the resolution of `luma`, taken without
+// interpolation: pixel (x, y) uses pair min(x / 2, width / 2 - 1) of row
+// min(y / 2, height / 2 - 1), so an odd last column or row reuses the last whole
+// one. In single precision, each product and sum rounded on its own:
+//
+//     l = (Y - lumaOffset) * lumaScale
+//     u = (Cb - chromaOffset) * chromaScale,  v = (Cr - chromaOffset) * chromaScale
+//     R = l + redV * v,  G = (l - greenU * u) - greenV * v,  B = l + blueU * u
+//
+// and each byte is truncate(clamp(value + 0.5, 0, 255)). The coefficients must be
+// finite, and small enough that no value overflows.
+//
+// `width` and `height` are at least 2. Rows are `lumaBytesPerRow` (>= width) and
+// `chromaBytesPerRow` (>= width / 2 * 2) apart; only `width` bytes of a luma row
+// and `width / 2` pairs of a chroma row are read, never the padding, so either
+// plane may end at the end of a mapping. `dst` holds width*height*4 bytes and must
+// not overlap the planes.
+void convertNv12ToRgba(const std::uint8_t* luma,
+                       int lumaBytesPerRow,
+                       const std::uint8_t* chroma,
+                       int chromaBytesPerRow,
+                       const YuvToRgb& transform,
                        std::uint8_t* dst,
                        int width,
                        int height);

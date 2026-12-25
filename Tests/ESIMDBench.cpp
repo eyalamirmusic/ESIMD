@@ -578,6 +578,117 @@ void benchComposite(const char* name, Opacity opacity)
     std::printf("\n");
 }
 
+using Nv12RowFn = void (*)(const std::uint8_t*,
+                           const std::uint8_t*,
+                           const esimd::YuvToRgb&,
+                           std::uint8_t*,
+                           int);
+
+Nv12RowFn baselineNv12()
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    return &esimd::backends::convertNv12RowToRgba_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &esimd::backends::convertNv12RowToRgba_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::convertNv12RowToRgba_wasm;
+#else
+    return &esimd::backends::convertNv12RowToRgba_scalar;
+#endif
+}
+
+std::uint8_t nv12ToByte(float value)
+{
+    return static_cast<std::uint8_t>(std::clamp(value + 0.5f, 0.0f, 255.0f));
+}
+
+// What a caller would write by hand, left open to auto-vectorization.
+void plainNv12(const std::uint8_t* luma,
+               const std::uint8_t* chroma,
+               int stride,
+               const esimd::YuvToRgb& k,
+               std::uint8_t* dst,
+               int width,
+               int height)
+{
+    const auto lastPair = (width / 2 - 1) * 2;
+    const auto lastChromaRow = height / 2 - 1;
+
+    for (auto y = 0; y < height; ++y)
+    {
+        const auto* lumaRow = luma + y * stride;
+        const auto* chromaRow = chroma + std::min(y / 2, lastChromaRow) * stride;
+        auto* outRow = dst + y * width * 4;
+
+        for (auto x = 0; x < width; ++x)
+        {
+            auto pair = std::min((x / 2) * 2, lastPair);
+            auto l = ((float) lumaRow[x] - k.lumaOffset) * k.lumaScale;
+            auto u = ((float) chromaRow[pair] - 128.0f) * k.chromaScale;
+            auto v = ((float) chromaRow[pair + 1] - 128.0f) * k.chromaScale;
+
+            auto* pixel = outRow + x * 4;
+            pixel[0] = nv12ToByte(l + k.redV * v);
+            pixel[1] = nv12ToByte(l - k.greenU * u - k.greenV * v);
+            pixel[2] = nv12ToByte(l + k.blueU * u);
+            pixel[3] = 255;
+        }
+    }
+}
+
+void benchNv12(int width, int height)
+{
+    const auto count = width * height;
+    constexpr auto iters = 200;
+    auto luma = makeBuffer(count);
+    const auto chroma = makeBuffer(count / 2);
+    auto dst = Pixels(count * 4);
+    const auto transform = esimd::YuvToRgb {};
+
+    const auto time = [&](auto&& run)
+    { return timeMs(iters, luma.data(), luma.size(), dst.data(), run); };
+
+    const auto plainMs = time(
+        [&]
+        {
+            plainNv12(luma.data(),
+                      chroma.data(),
+                      width,
+                      transform,
+                      dst.data(),
+                      width,
+                      height);
+        });
+    std::printf("  %4dx%-6d | plain %8.3f ms %7.1f Mpix/s",
+                width,
+                height,
+                plainMs,
+                perSec(count, plainMs));
+
+    const auto row = [&](const char* backend, Nv12RowFn fn)
+    {
+        const auto ms = time(
+            [&]
+            {
+                for (int y = 0; y < height; ++y)
+                    fn(luma.data() + y * width,
+                       chroma.data() + y / 2 * width,
+                       transform,
+                       dst.data() + y * width * 4,
+                       width);
+            });
+        report(backend, count, ms, plainMs, "Mpix/s");
+    };
+
+    row("scalar", &esimd::backends::convertNv12RowToRgba_scalar);
+    row(baselineName(), baselineNv12());
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+        row("avx2", &esimd::backends::convertNv12RowToRgba_avx2);
+#endif
+    std::printf("\n");
+}
+
 void benchArrayOps(int count)
 {
     auto a = makeFloats(count, 17, 1);
@@ -990,6 +1101,9 @@ int main(int argc, char** argv)
     benchComposite("opaque", Opacity::Opaque);
     benchComposite("translucent", Opacity::Translucent);
     benchComposite("mixed", Opacity::Mixed);
+
+    std::printf("\nconvertNv12ToRgba (plain loop vs ESIMD):\n");
+    benchNv12(1920, 1080);
 
     std::printf("\nfindFirst (quote, backslash or control char at the end):\n");
     for (int count: {64, 4096, 1'000'000})

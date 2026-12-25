@@ -70,6 +70,26 @@ CompositeFn pickCompositeOverBlackToBgra() noexcept
 #endif
 }
 
+using Nv12RowFn = void (*)(
+    const std::uint8_t*, const std::uint8_t*, const YuvToRgb&, std::uint8_t*, int);
+
+Nv12RowFn pickConvertNv12RowToRgba() noexcept
+{
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return &backends::convertNv12RowToRgba_avx2;
+#endif
+    return &backends::convertNv12RowToRgba_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &backends::convertNv12RowToRgba_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::convertNv12RowToRgba_wasm;
+#else
+    return &backends::convertNv12RowToRgba_scalar;
+#endif
+}
+
 using ResizeFn = void (*)(const std::uint8_t*, int, int, std::uint8_t*, int, int);
 
 ResizeFn pickResizeBilinear() noexcept
@@ -273,6 +293,33 @@ void compositeOverBlackToBgra(const std::uint8_t* src,
         fn(src + static_cast<std::ptrdiff_t>(y) * srcBytesPerRow,
            dst + static_cast<std::ptrdiff_t>(y) * dstBytesPerRow,
            width);
+}
+
+void convertNv12ToRgba(const std::uint8_t* luma,
+                       int lumaBytesPerRow,
+                       const std::uint8_t* chroma,
+                       int chromaBytesPerRow,
+                       const YuvToRgb& transform,
+                       std::uint8_t* dst,
+                       int width,
+                       int height)
+{
+    static const Nv12RowFn fn = pickConvertNv12RowToRgba();
+
+    const auto lastChromaRow = height / 2 - 1;
+
+    for (auto y = 0; y < height; ++y)
+    {
+        const auto row = static_cast<std::ptrdiff_t>(y);
+        const auto chromaRow = static_cast<std::ptrdiff_t>(
+            y / 2 < lastChromaRow ? y / 2 : lastChromaRow);
+
+        fn(luma + row * lumaBytesPerRow,
+           chroma + chromaRow * chromaBytesPerRow,
+           transform,
+           dst + row * width * 4,
+           width);
+    }
 }
 
 void convertBgraToRgba(const std::uint8_t* src,

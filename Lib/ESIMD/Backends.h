@@ -2,6 +2,7 @@
 
 #include "ByteClass.h"
 #include "Common.h"
+#include "YuvToRgb.h"
 
 // Internal header: the per-backend entry points for the kernels, used by
 // the runtime dispatcher, the unit tests and the benchmark. This is NOT the
@@ -22,6 +23,13 @@ void unpremultiplyRgba8_scalar(const std::uint8_t* in,
 void compositeOverBlackToBgra_scalar(const std::uint8_t* in,
                                      std::uint8_t* out,
                                      int pixelCount);
+
+// One row of convertNv12ToRgba, `width` >= 2 pixels.
+void convertNv12RowToRgba_scalar(const std::uint8_t* luma,
+                                 const std::uint8_t* chroma,
+                                 const YuvToRgb& transform,
+                                 std::uint8_t* out,
+                                 int width);
 
 void resizeBilinear_scalar(const std::uint8_t* src,
                            int srcWidth,
@@ -60,6 +68,11 @@ void unpremultiplyRgba8_sse2(const std::uint8_t* in,
 void compositeOverBlackToBgra_sse2(const std::uint8_t* in,
                                    std::uint8_t* out,
                                    int pixelCount);
+void convertNv12RowToRgba_sse2(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width);
 void resizeBilinear_sse2(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -93,6 +106,11 @@ void unpremultiplyRgba8_avx2(const std::uint8_t* in,
 void compositeOverBlackToBgra_avx2(const std::uint8_t* in,
                                    std::uint8_t* out,
                                    int pixelCount);
+void convertNv12RowToRgba_avx2(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width);
 void resizeBilinear_avx2(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -138,6 +156,11 @@ void unpremultiplyRgba8_neon(const std::uint8_t* in,
 void compositeOverBlackToBgra_neon(const std::uint8_t* in,
                                    std::uint8_t* out,
                                    int pixelCount);
+void convertNv12RowToRgba_neon(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width);
 void resizeBilinear_neon(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -175,6 +198,11 @@ void unpremultiplyRgba8_wasm(const std::uint8_t* in,
 void compositeOverBlackToBgra_wasm(const std::uint8_t* in,
                                    std::uint8_t* out,
                                    int pixelCount);
+void convertNv12RowToRgba_wasm(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width);
 void resizeBilinear_wasm(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,

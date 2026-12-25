@@ -57,8 +57,8 @@ Two halves with opposite compilation rules, and the distinction is the point:
   implementation-defined. `Avx512` has only `F32` and `I32`, for the math
   functions. `Bits.h` holds internal-linkage stand-ins for `<bit>`.
 - `Kernels/` — the image kernels (`SwapRedBlue`, `Unpremultiply`,
-  `CompositeOverBlack`, `Bilinear`, `ResizeBilinear`, `WarpAffine`), each written
-  once as a template over a backend `B`. The first three process `B::U32::lanes`
+  `CompositeOverBlack`, `Nv12ToRgba`, `Bilinear`, `ResizeBilinear`,
+  `WarpAffine`), each written once as a template over a backend `B`. The first three process `B::U32::lanes`
   pixels at a time and run the remainder through `Scalar`, which keeps every
   backend bit-identical to the oracle. `Unpremultiply` divides in `F32` lanes, with
   a reciprocal biased upwards so that truncating gives the integer quotient.
@@ -66,7 +66,10 @@ Two halves with opposite compilation rules, and the distinction is the point:
   and divides by 255 with shifts and adds that never carry between the halves. On
   `Neon` it first takes 16 pixels at a time through `Neon::BytePlanes` (`ld4`,
   `st4`), the one lane type the other backends lack: compilers vectorize the plain
-  loop that way, and the `U32` path alone was half as fast as Clang's. The
+  loop that way, and the `U32` path alone was half as fast as Clang's.
+  `Nv12ToRgba` converts a row `B::U32::lanes` chroma pairs, so twice as many
+  pixels, at a time in `F32` lanes: it computes each pair's terms once and repeats
+  them for its two pixels, and finishes the remainder through `Scalar`. The
   resize and the warp locate each pixel's taps in scalar code, blend
   `B::F4::pixels` pixels at a time and also finish the remainder through `Scalar`.
   `FindByte.h` holds the byte scans and `Math.h` the elementwise math
@@ -92,8 +95,8 @@ Two halves with opposite compilation rules, and the distinction is the point:
   `shouldDispatchAvx512` (`CpuFeatures.h`), stricter than `hasAvx512`. That pointer is
   a deliberate, non-inlinable boundary between baseline and AVX2/AVX-512 code.
   `swapRedBlue`, `unpremultiplyRgba8`, `compositeOverBlackToBgra`,
-  `resizeBilinear`, `warpAffineInverse` and the byte scans run their AVX2 code on
-  an AVX-512 machine too.
+  `convertNv12ToRgba`, `resizeBilinear`, `warpAffineInverse` and the byte scans
+  run their AVX2 code on an AVX-512 machine too.
 - `Backends.h` — the per-backend entry points, and the one header of this half,
   besides the arch-guarded ones in `Backend/`, with per-architecture
   conditionals. This half's public interface carries none; `Vector.h`, the other

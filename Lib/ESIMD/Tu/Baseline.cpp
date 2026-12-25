@@ -2,6 +2,7 @@
 #include "../Kernels/CompositeOverBlack.h"
 #include "../Kernels/FindByte.h"
 #include "../Kernels/Math.h"
+#include "../Kernels/Nv12ToRgba.h"
 #include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
@@ -36,6 +37,16 @@ void compositeOverBlackToBgra_sse2(const std::uint8_t* in,
                                    int pixelCount)
 {
     kernels::compositeOverBlackToBgraImpl<backend::Sse2>(in, out, pixelCount);
+}
+
+void convertNv12RowToRgba_sse2(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width)
+{
+    kernels::convertNv12RowToRgbaImpl<backend::Sse2>(
+        luma, chroma, transform, out, width);
 }
 
 void resizeBilinear_sse2(const std::uint8_t* src,
@@ -149,6 +160,16 @@ void compositeOverBlackToBgra_neon(const std::uint8_t* in,
     kernels::compositeOverBlackToBgraImpl<backend::Neon>(in, out, pixelCount);
 }
 
+void convertNv12RowToRgba_neon(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width)
+{
+    kernels::convertNv12RowToRgbaImpl<backend::Neon>(
+        luma, chroma, transform, out, width);
+}
+
 void resizeBilinear_neon(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -258,6 +279,16 @@ void compositeOverBlackToBgra_wasm(const std::uint8_t* in,
                                    int pixelCount)
 {
     kernels::compositeOverBlackToBgraImpl<backend::Wasm>(in, out, pixelCount);
+}
+
+void convertNv12RowToRgba_wasm(const std::uint8_t* luma,
+                               const std::uint8_t* chroma,
+                               const YuvToRgb& transform,
+                               std::uint8_t* out,
+                               int width)
+{
+    kernels::convertNv12RowToRgbaImpl<backend::Wasm>(
+        luma, chroma, transform, out, width);
 }
 
 void resizeBilinear_wasm(const std::uint8_t* src,

@@ -99,6 +99,21 @@ struct Sse2
             return {_mm_loadu_si128(reinterpret_cast<const __m128i*>(p))};
         }
 
+        static U32 loadBytes(const std::uint8_t* p)
+        {
+            int packed;
+            std::memcpy(&packed, p, sizeof(packed));
+            const auto zero = _mm_setzero_si128();
+            const auto words = _mm_unpacklo_epi8(_mm_cvtsi32_si128(packed), zero);
+            return {_mm_unpacklo_epi16(words, zero)};
+        }
+
+        static U32 loadHalves(const std::uint8_t* p)
+        {
+            const auto halves = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(p));
+            return {_mm_unpacklo_epi16(halves, _mm_setzero_si128())};
+        }
+
         static void store(std::uint8_t* p, U32 a)
         {
             _mm_storeu_si128(reinterpret_cast<__m128i*>(p), a.v);
@@ -193,6 +208,14 @@ struct Sse2
 
         I32 bits() const { return {_mm_castps_si128(v)}; }
         I32 truncate() const { return {_mm_cvttps_epi32(v)}; }
+
+        F32 clamp(F32 low, F32 high) const
+        {
+            return {_mm_min_ps(high.v, _mm_max_ps(low.v, v))};
+        }
+
+        F32 repeatLow() const { return {_mm_unpacklo_ps(v, v)}; }
+        F32 repeatHigh() const { return {_mm_unpackhi_ps(v, v)}; }
 
         static F32 fromBits(I32 a) { return {_mm_castsi128_ps(a.v)}; }
         static F32 fromInt(I32 a) { return {_mm_cvtepi32_ps(a.v)}; }

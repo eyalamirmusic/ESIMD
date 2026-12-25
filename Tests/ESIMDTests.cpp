@@ -548,6 +548,218 @@ auto tCompositeDispatchKeepsRowPadding =
                 }
 };
 
+namespace
+{
+using Nv12RowFn = void (*)(const std::uint8_t*,
+                           const std::uint8_t*,
+                           const esimd::YuvToRgb&,
+                           std::uint8_t*,
+                           int);
+
+esimd::YuvToRgb yuvTransform(float kr, float kb, bool fullRange)
+{
+    const auto kg = 1.f - kr - kb;
+
+    auto result = esimd::YuvToRgb {};
+    result.lumaOffset = fullRange ? 0.f : 16.f;
+    result.lumaScale = fullRange ? 1.f : 255.f / 219.f;
+    result.chromaScale = fullRange ? 1.f : 255.f / 224.f;
+    result.redV = 2.f * (1.f - kr);
+    result.greenU = 2.f * kb * (1.f - kb) / kg;
+    result.greenV = 2.f * kr * (1.f - kr) / kg;
+    result.blueU = 2.f * (1.f - kb);
+    return result;
+}
+
+const std::array<esimd::YuvToRgb, 5> kYuvTransforms = {
+    esimd::YuvToRgb {},
+    yuvTransform(0.299f, 0.114f, true),
+    yuvTransform(0.299f, 0.114f, false),
+    yuvTransform(0.2126f, 0.0722f, true),
+    yuvTransform(0.2126f, 0.0722f, false)};
+
+// The compiler may fuse a multiply into an add in this file, but not across a
+// volatile, so each product is rounded the way the kernel promises.
+float roundedProduct(float a, float b)
+{
+    const volatile float product = a * b;
+    return product;
+}
+
+std::uint8_t channelReference(float value)
+{
+    return static_cast<std::uint8_t>(std::clamp(value + 0.5f, 0.f, 255.f));
+}
+
+struct Nv12Frame
+{
+    int lumaBytesPerRow() const { return width + lumaPadding; }
+    int chromaBytesPerRow() const { return width / 2 * 2 + chromaPadding; }
+
+    int width;
+    int height;
+    int lumaPadding = 0;
+    int chromaPadding = 0;
+    Pixels luma = {};
+    Pixels chroma = {};
+};
+
+// The last row of each plane has no padding, so reading past the visible bytes
+// there leaves the allocation and AddressSanitizer reports it.
+Nv12Frame makeNv12Frame(int width, int height, int lumaPadding, int chromaPadding)
+{
+    auto frame = Nv12Frame {width, height, lumaPadding, chromaPadding};
+    frame.luma = Pixels((height - 1) * frame.lumaBytesPerRow() + width);
+    frame.chroma =
+        Pixels((height / 2 - 1) * frame.chromaBytesPerRow() + width / 2 * 2);
+
+    for (int i = 0; i < frame.luma.size(); ++i)
+        frame.luma[i] = static_cast<std::uint8_t>(i * 73 + i / 7 + 5);
+    for (int i = 0; i < frame.chroma.size(); ++i)
+        frame.chroma[i] = static_cast<std::uint8_t>(i * 151 + i / 3 + 90);
+    return frame;
+}
+
+Pixels nv12Reference(const Nv12Frame& frame, const esimd::YuvToRgb& t)
+{
+    auto out = Pixels(frame.width * frame.height * 4);
+    for (int y = 0; y < frame.height; ++y)
+    {
+        for (int x = 0; x < frame.width; ++x)
+        {
+            const auto pair = std::min(x / 2, frame.width / 2 - 1);
+            const auto chromaRow = std::min(y / 2, frame.height / 2 - 1);
+            const auto chroma = chromaRow * frame.chromaBytesPerRow() + pair * 2;
+
+            const auto centred = [&](int index)
+            {
+                return roundedProduct(static_cast<float>(frame.chroma[index])
+                                          - t.chromaOffset,
+                                      t.chromaScale);
+            };
+
+            const auto luma =
+                static_cast<float>(frame.luma[y * frame.lumaBytesPerRow() + x]);
+            const auto l = roundedProduct(luma - t.lumaOffset, t.lumaScale);
+            const auto u = centred(chroma);
+            const auto v = centred(chroma + 1);
+
+            auto* pixel = out.data() + (y * frame.width + x) * 4;
+            pixel[0] = channelReference(l + roundedProduct(t.redV, v));
+            pixel[1] = channelReference((l - roundedProduct(t.greenU, u))
+                                        - roundedProduct(t.greenV, v));
+            pixel[2] = channelReference(l + roundedProduct(t.blueU, u));
+            pixel[3] = 255;
+        }
+    }
+    return out;
+}
+
+// Checks the first row of `row`, a frame of two.
+void checkNv12Row(Nv12RowFn fn, const Nv12Frame& row, const esimd::YuvToRgb& t)
+{
+    constexpr auto guardBytes = 32;
+    const auto byteCount = row.width * 4;
+
+    const auto convert = [&](Nv12RowFn convertRow)
+    {
+        auto out = makeUnwritten(byteCount + guardBytes);
+        convertRow(row.luma.data(), row.chroma.data(), t, out.data(), row.width);
+        return out;
+    };
+
+    const auto reference = nv12Reference(row, t);
+    const auto oracle = convert(&esimd::backends::convertNv12RowToRgba_scalar);
+    check(std::equal(
+        reference.begin(), reference.begin() + byteCount, oracle.begin()));
+    check(std::all_of(oracle.begin() + byteCount,
+                      oracle.end(),
+                      [](std::uint8_t byte) { return byte == kUnwritten; }));
+    check(convert(fn) == oracle);
+}
+
+// Every luma against a grid of Cb and Cr that includes both ends of each.
+void checkNv12EveryLuma(Nv12RowFn fn, const esimd::YuvToRgb& t)
+{
+    constexpr auto chromaStep = 15;
+
+    auto row = makeNv12Frame(256, 2, 0, 0);
+    for (int x = 0; x < row.width; ++x)
+        row.luma[x] = static_cast<std::uint8_t>(x);
+
+    for (int cb = 0; cb <= 255; cb += chromaStep)
+    {
+        for (int cr = 0; cr <= 255; cr += chromaStep)
+        {
+            for (int pair = 0; pair < row.width / 2; ++pair)
+            {
+                row.chroma[pair * 2] = static_cast<std::uint8_t>(cb);
+                row.chroma[pair * 2 + 1] = static_cast<std::uint8_t>(cr);
+            }
+            checkNv12Row(fn, row, t);
+        }
+    }
+}
+
+void checkNv12OnEveryInput(Nv12RowFn fn)
+{
+    for (const auto& transform: kYuvTransforms)
+    {
+        checkNv12EveryLuma(fn, transform);
+
+        for (int width = 2; width <= 40; ++width)
+            checkNv12Row(fn, makeNv12Frame(width, 2, 0, 0), transform);
+    }
+}
+} // namespace
+
+auto tScalarNv12MatchesFormula = test("ESIMD/scalarNv12MatchesFormula") = []
+{ checkNv12OnEveryInput(&esimd::backends::convertNv12RowToRgba_scalar); };
+
+auto tBaselineNv12MatchesScalar = test("ESIMD/baselineNv12MatchesScalar") = []
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    checkNv12OnEveryInput(&esimd::backends::convertNv12RowToRgba_sse2);
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    checkNv12OnEveryInput(&esimd::backends::convertNv12RowToRgba_neon);
+#elif defined(__wasm_simd128__)
+    checkNv12OnEveryInput(&esimd::backends::convertNv12RowToRgba_wasm);
+#endif
+};
+
+auto tAvx2Nv12MatchesScalar = test("ESIMD/avx2Nv12MatchesScalar") = []
+{
+    if (esimd::tests::canTestAvx2())
+    {
+#if defined(ESIMD_HAS_AVX2)
+        checkNv12OnEveryInput(&esimd::backends::convertNv12RowToRgba_avx2);
+#endif
+    }
+};
+
+auto tNv12DispatchMatchesFormula = test("ESIMD/nv12DispatchMatchesFormula") = []
+{
+    for (int width = 2; width <= 40; ++width)
+        for (auto height: {2, 3, 4, 5, 7})
+            for (auto lumaPadding: kRowPaddings)
+                for (auto chromaPadding: kRowPaddings)
+                {
+                    const auto& transform = kYuvTransforms[width % 5];
+                    const auto frame =
+                        makeNv12Frame(width, height, lumaPadding, chromaPadding);
+                    auto got = Pixels(width * height * 4);
+                    esimd::convertNv12ToRgba(frame.luma.data(),
+                                             frame.lumaBytesPerRow(),
+                                             frame.chroma.data(),
+                                             frame.chromaBytesPerRow(),
+                                             transform,
+                                             got.data(),
+                                             width,
+                                             height);
+                    check(got == nv12Reference(frame, transform));
+                }
+};
+
 auto tConvertBgraToRgbaMatchesReference =
     test("ESIMD/convertBgraToRgbaMatchesReference") = []
 {

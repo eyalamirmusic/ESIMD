@@ -3,6 +3,7 @@
 #include "../Kernels/CompositeOverBlack.h"
 #include "../Kernels/FindByte.h"
 #include "../Kernels/Math.h"
+#include "../Kernels/Nv12ToRgba.h"
 #include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
@@ -30,6 +31,16 @@ void compositeOverBlackToBgra_scalar(const std::uint8_t* in,
                                      int pixelCount)
 {
     kernels::compositeOverBlackToBgraImpl<backend::Scalar>(in, out, pixelCount);
+}
+
+void convertNv12RowToRgba_scalar(const std::uint8_t* luma,
+                                 const std::uint8_t* chroma,
+                                 const YuvToRgb& transform,
+                                 std::uint8_t* out,
+                                 int width)
+{
+    kernels::convertNv12RowToRgbaImpl<backend::Scalar>(
+        luma, chroma, transform, out, width);
 }
 
 void resizeBilinear_scalar(const std::uint8_t* src,

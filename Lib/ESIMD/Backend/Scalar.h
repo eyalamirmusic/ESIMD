@@ -100,6 +100,17 @@ struct Scalar
             return {v};
         }
 
+        // Widen one byte per lane, reading `lanes` bytes and no more.
+        static U32 loadBytes(const std::uint8_t* p) { return {*p}; }
+
+        // Widen one 16-bit half per lane, reading `lanes` * 2 bytes and no more.
+        static U32 loadHalves(const std::uint8_t* p)
+        {
+            std::uint16_t half;
+            std::memcpy(&half, p, sizeof(half));
+            return {half};
+        }
+
         static void store(std::uint8_t* p, U32 a)
         {
             std::memcpy(p, &a.v, sizeof(a.v));
@@ -227,6 +238,19 @@ struct Scalar
                 return {outOfRange};
             return {static_cast<std::int32_t>(v)};
         }
+
+        // Limit each lane to [low, high]. Backends disagree on what NaN gives and
+        // on the sign of a zero equal to a bound, so the result is only for
+        // truncate(), never for bits(). Not for the math kernels.
+        F32 clamp(F32 low, F32 high) const
+        {
+            return {v < low.v ? low.v : (high.v < v ? high.v : v)};
+        }
+
+        // The sequence with every lane written twice, a a b b ..., takes two
+        // vectors: repeatLow is the first and repeatHigh the second.
+        F32 repeatLow() const { return {v}; }
+        F32 repeatHigh() const { return {v}; }
 
         static F32 fromBits(I32 a) { return {bitCast<float>(a.v)}; }
         static F32 fromInt(I32 a) { return {static_cast<float>(a.v)}; }
