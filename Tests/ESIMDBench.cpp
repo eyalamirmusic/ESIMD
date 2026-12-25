@@ -689,6 +689,111 @@ void benchNv12(int width, int height)
     std::printf("\n");
 }
 
+using HalveBoxRowFn =
+    void (*)(const std::uint8_t*, const std::uint8_t*, int, std::uint8_t*, int);
+
+HalveBoxRowFn baselineHalveBox()
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    return &esimd::backends::halveBoxRow_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &esimd::backends::halveBoxRow_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::halveBoxRow_wasm;
+#else
+    return &esimd::backends::halveBoxRow_scalar;
+#endif
+}
+
+// What a caller would write by hand for any size and channel count, left open to
+// auto-vectorization.
+void plainHalveBox(const std::uint8_t* src,
+                   int srcWidth,
+                   int srcHeight,
+                   std::uint8_t* dst,
+                   int channels)
+{
+    const auto dstWidth = std::max(1, srcWidth / 2);
+    const auto dstHeight = std::max(1, srcHeight / 2);
+    const auto srcPitch = srcWidth * channels;
+
+    for (auto y = 0; y < dstHeight; ++y)
+        for (auto x = 0; x < dstWidth; ++x)
+        {
+            const auto x0 = x * 2;
+            const auto y0 = y * 2;
+            const auto x1 = x0 + 1 < srcWidth ? x0 + 1 : x0;
+            const auto y1 = y0 + 1 < srcHeight ? y0 + 1 : y0;
+
+            for (auto c = 0; c < channels; ++c)
+            {
+                const auto at = [&](int sx, int sy)
+                { return (int) src[sy * srcPitch + sx * channels + c]; };
+
+                const auto sum = at(x0, y0) + at(x1, y0) + at(x0, y1) + at(x1, y1);
+                dst[(y * dstWidth + x) * channels + c] =
+                    static_cast<std::uint8_t>((sum + 2) / 4);
+            }
+        }
+}
+
+// `size` is even, and the rates count source pixels.
+void benchHalveBox(int size, int channels)
+{
+    const auto count = size * size;
+    const auto srcPitch = size * channels;
+    const auto dstPitch = srcPitch / 2;
+    const auto iters = std::max(20, 400'000'000 / (count * channels));
+    auto src = makeBuffer(count * channels);
+    auto dst = Pixels(src.size() / 4);
+
+    const auto time = [&](auto&& run)
+    { return timeMs(iters, src.data(), src.size(), dst.data(), run); };
+
+    const auto plainMs =
+        time([&] { plainHalveBox(src.data(), size, size, dst.data(), channels); });
+    std::printf("  %4dx%-4d x%d | plain %8.3f ms %7.1f Mpix/s",
+                size,
+                size,
+                channels,
+                plainMs,
+                perSec(count, plainMs));
+
+    const auto row = [&](const char* backend, HalveBoxRowFn fn)
+    {
+        const auto ms = time(
+            [&]
+            {
+                for (int y = 0; y < size / 2; ++y)
+                {
+                    const auto* top = src.data() + y * 2 * srcPitch;
+                    fn(top,
+                       top + srcPitch,
+                       size,
+                       dst.data() + y * dstPitch,
+                       channels);
+                }
+            });
+        report(backend, count, ms, plainMs, "Mpix/s");
+    };
+
+    row("scalar", &esimd::backends::halveBoxRow_scalar);
+    row(baselineName(), baselineHalveBox());
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+        row("avx2", &esimd::backends::halveBoxRow_avx2);
+#endif
+    std::printf("\n");
+}
+
+void benchHalveBoxes()
+{
+    std::printf("\nhalveBox (plain loop vs ESIMD, by channel count):\n");
+    for (int size: {256, 2048})
+        for (int channels: {1, 2, 4})
+            benchHalveBox(size, channels);
+}
+
 void benchArrayOps(int count)
 {
     auto a = makeFloats(count, 17, 1);
@@ -1060,6 +1165,12 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    if (argc > 1 && std::strcmp(argv[1], "halveBox") == 0)
+    {
+        benchHalveBoxes();
+        return 0;
+    }
+
 #if defined(_MSC_VER) && !defined(NDEBUG)
     std::printf("Note: MSVC Debug -- the kernels are /O2 but this benchmark "
                 "harness is /Od; build Release for the cleanest numbers.\n\n");
@@ -1104,6 +1215,8 @@ int main(int argc, char** argv)
 
     std::printf("\nconvertNv12ToRgba (plain loop vs ESIMD):\n");
     benchNv12(1920, 1080);
+
+    benchHalveBoxes();
 
     std::printf("\nfindFirst (quote, backslash or control char at the end):\n");
     for (int count: {64, 4096, 1'000'000})

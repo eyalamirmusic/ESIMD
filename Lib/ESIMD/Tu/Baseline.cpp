@@ -1,6 +1,7 @@
 #include "../Backends.h"
 #include "../Kernels/CompositeOverBlack.h"
 #include "../Kernels/FindByte.h"
+#include "../Kernels/HalveBox.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
 #include "../Kernels/ResizeBilinear.h"
@@ -58,6 +59,15 @@ void resizeBilinear_sse2(const std::uint8_t* src,
 {
     kernels::resizeBilinearImpl<backend::Sse2>(
         src, srcWidth, srcHeight, dst, dstWidth, dstHeight);
+}
+
+void halveBoxRow_sse2(const std::uint8_t* top,
+                      const std::uint8_t* bottom,
+                      int srcWidth,
+                      std::uint8_t* out,
+                      int channels)
+{
+    kernels::halveBoxRowImpl<backend::Sse2>(top, bottom, srcWidth, out, channels);
 }
 
 void warpAffineInverse_sse2(const std::uint8_t* src,
@@ -181,6 +191,15 @@ void resizeBilinear_neon(const std::uint8_t* src,
         src, srcWidth, srcHeight, dst, dstWidth, dstHeight);
 }
 
+void halveBoxRow_neon(const std::uint8_t* top,
+                      const std::uint8_t* bottom,
+                      int srcWidth,
+                      std::uint8_t* out,
+                      int channels)
+{
+    kernels::halveBoxRowImpl<backend::Neon>(top, bottom, srcWidth, out, channels);
+}
+
 void warpAffineInverse_neon(const std::uint8_t* src,
                             int srcWidth,
                             int srcHeight,
@@ -300,6 +319,15 @@ void resizeBilinear_wasm(const std::uint8_t* src,
 {
     kernels::resizeBilinearImpl<backend::Wasm>(
         src, srcWidth, srcHeight, dst, dstWidth, dstHeight);
+}
+
+void halveBoxRow_wasm(const std::uint8_t* top,
+                      const std::uint8_t* bottom,
+                      int srcWidth,
+                      std::uint8_t* out,
+                      int channels)
+{
+    kernels::halveBoxRowImpl<backend::Wasm>(top, bottom, srcWidth, out, channels);
 }
 
 void warpAffineInverse_wasm(const std::uint8_t* src,

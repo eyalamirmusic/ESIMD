@@ -5,7 +5,10 @@ against the scalar oracle — the red/blue swap, unpremultiply and the composite
 over black (both also over every colour and alpha pair, against the integer
 formula), the NV12 conversion (also against a per-pixel formula, over every luma
 and a grid of chroma, from exactly sized planes so that AddressSanitizer sees a
-read past the last row), the byte scans and the math
+read past the last row), the box halving (against a per-pixel formula, at every
+width from 1 to 72, with guard bytes around the output and, in
+`checkHalveBoxRowStaysInside`, source rows that end at an unreadable page), the
+byte scans and the math
 functions at counts chosen to straddle every lane width (zero, sub-lane, exact
 multiples and odd remainders), the resize and the warp over a fixed list of image
 sizes — and the dispatched entry

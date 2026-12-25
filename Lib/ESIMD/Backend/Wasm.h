@@ -34,6 +34,45 @@ struct Wasm
 
         static U8 broadcast(std::uint8_t x) { return {wasm_u8x16_splat(x)}; }
         static U8 load(const std::uint8_t* p) { return {wasm_v128_load(p)}; }
+        static void store(std::uint8_t* p, U8 a) { wasm_v128_store(p, a.v); }
+
+        // Moves each channel of every second pixel next to the same channel of
+        // the pixel before it.
+        template <int PixelBytes>
+        U8 pairChannels() const
+        {
+            static_assert(PixelBytes == 1 || PixelBytes == 2 || PixelBytes == 4);
+
+            if constexpr (PixelBytes == 1)
+                return *this;
+            else if constexpr (PixelBytes == 2)
+                return {wasm_i8x16_shuffle(
+                    v, v, 0, 2, 1, 3, 4, 6, 5, 7, 8, 10, 9, 11, 12, 14, 13, 15)};
+            else
+                return {wasm_i8x16_shuffle(
+                    v, v, 0, 4, 1, 5, 2, 6, 3, 7, 8, 12, 9, 13, 10, 14, 11, 15)};
+        }
+
+        template <int PixelBytes>
+        static v128_t blockAverages(const std::uint8_t* top,
+                                    const std::uint8_t* bottom)
+        {
+            const auto topPairs = load(top).template pairChannels<PixelBytes>();
+            const auto bottomPairs =
+                load(bottom).template pairChannels<PixelBytes>();
+            const auto sums =
+                wasm_i16x8_add(wasm_u16x8_extadd_pairwise_u8x16(topPairs.v),
+                               wasm_u16x8_extadd_pairwise_u8x16(bottomPairs.v));
+            return wasm_u16x8_shr(wasm_i16x8_add(sums, wasm_i16x8_splat(2)), 2);
+        }
+
+        template <int PixelBytes>
+        static U8 averageBlocks(const std::uint8_t* top, const std::uint8_t* bottom)
+        {
+            return {wasm_u8x16_narrow_i16x8(
+                blockAverages<PixelBytes>(top, bottom),
+                blockAverages<PixelBytes>(top + lanes, bottom + lanes))};
+        }
 
         // One bit per lane, set where the lane is all-ones. The lanes must be
         // comparison results (all-ones or all-zeros).

@@ -38,6 +38,13 @@ void resizeBilinear_scalar(const std::uint8_t* src,
                            int dstWidth,
                            int dstHeight);
 
+// One row of halveBox, from two source rows of `srcWidth` pixels.
+void halveBoxRow_scalar(const std::uint8_t* top,
+                        const std::uint8_t* bottom,
+                        int srcWidth,
+                        std::uint8_t* out,
+                        int channels);
+
 void warpAffineInverse_scalar(const std::uint8_t* src,
                               int srcWidth,
                               int srcHeight,
@@ -79,6 +86,11 @@ void resizeBilinear_sse2(const std::uint8_t* src,
                          std::uint8_t* dst,
                          int dstWidth,
                          int dstHeight);
+void halveBoxRow_sse2(const std::uint8_t* top,
+                      const std::uint8_t* bottom,
+                      int srcWidth,
+                      std::uint8_t* out,
+                      int channels);
 void warpAffineInverse_sse2(const std::uint8_t* src,
                             int srcWidth,
                             int srcHeight,
@@ -117,6 +129,11 @@ void resizeBilinear_avx2(const std::uint8_t* src,
                          std::uint8_t* dst,
                          int dstWidth,
                          int dstHeight);
+void halveBoxRow_avx2(const std::uint8_t* top,
+                      const std::uint8_t* bottom,
+                      int srcWidth,
+                      std::uint8_t* out,
+                      int channels);
 void warpAffineInverse_avx2(const std::uint8_t* src,
                             int srcWidth,
                             int srcHeight,
@@ -167,6 +184,11 @@ void resizeBilinear_neon(const std::uint8_t* src,
                          std::uint8_t* dst,
                          int dstWidth,
                          int dstHeight);
+void halveBoxRow_neon(const std::uint8_t* top,
+                      const std::uint8_t* bottom,
+                      int srcWidth,
+                      std::uint8_t* out,
+                      int channels);
 void warpAffineInverse_neon(const std::uint8_t* src,
                             int srcWidth,
                             int srcHeight,
@@ -209,6 +231,11 @@ void resizeBilinear_wasm(const std::uint8_t* src,
                          std::uint8_t* dst,
                          int dstWidth,
                          int dstHeight);
+void halveBoxRow_wasm(const std::uint8_t* top,
+                      const std::uint8_t* bottom,
+                      int srcWidth,
+                      std::uint8_t* out,
+                      int channels);
 void warpAffineInverse_wasm(const std::uint8_t* src,
                             int srcWidth,
                             int srcHeight,

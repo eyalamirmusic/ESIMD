@@ -10,10 +10,12 @@ It has two halves:
   packed RGBA8 — red/blue swap, BGRA-to-RGBA conversion, unpremultiply,
   compositing over black to BGRA (with row strides), NV12-to-RGBA conversion with
   the matrix and range you give it (`YuvToRgb`), bilinear resize, inverse
-  affine warp, mirrored crop — and elementwise float-array primitives (`add`,
-  `subtract`, `multiply`, `multiplyByScalar`, `multiplyAdd`, `lerp`) with two
-  reductions (`sumOfSquares`, `peakAbs`). The swap, conversions, unpremultiply,
-  composite, resize and warp each select a backend once, behind a function
+  affine warp, mirrored crop — plus `halveBox`, a 2x2 box filter for mip levels
+  over one, two or four 8-bit channels (with row strides) — and elementwise
+  float-array primitives (`add`, `subtract`, `multiply`, `multiplyByScalar`,
+  `multiplyAdd`, `lerp`) with two reductions (`sumOfSquares`, `peakAbs`). The
+  swap, conversions, unpremultiply, composite, resize, warp and `halveBox` each
+  select a backend once, behind a function
   pointer: SSE2 on x86-64 (AVX2 on a CPU that has it), NEON on arm64, SIMD128 on
   WebAssembly, scalar elsewhere. The library compiles its own code at full
   optimization in every configuration, with FMA contraction and fast-math off,

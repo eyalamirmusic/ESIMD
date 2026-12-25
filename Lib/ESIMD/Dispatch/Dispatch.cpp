@@ -109,6 +109,26 @@ ResizeFn pickResizeBilinear() noexcept
 #endif
 }
 
+using HalveBoxRowFn =
+    void (*)(const std::uint8_t*, const std::uint8_t*, int, std::uint8_t*, int);
+
+HalveBoxRowFn pickHalveBoxRow() noexcept
+{
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return &backends::halveBoxRow_avx2;
+#endif
+    return &backends::halveBoxRow_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &backends::halveBoxRow_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::halveBoxRow_wasm;
+#else
+    return &backends::halveBoxRow_scalar;
+#endif
+}
+
 using WarpFn =
     void (*)(const std::uint8_t*, int, int, const float*, std::uint8_t*, int, int);
 
@@ -319,6 +339,28 @@ void convertNv12ToRgba(const std::uint8_t* luma,
            transform,
            dst + row * width * 4,
            width);
+    }
+}
+
+void halveBox(const std::uint8_t* src,
+              int srcBytesPerRow,
+              int srcWidth,
+              int srcHeight,
+              std::uint8_t* dst,
+              int dstBytesPerRow,
+              int channels)
+{
+    static const HalveBoxRowFn fn = pickHalveBoxRow();
+
+    const auto dstHeight = srcHeight > 1 ? srcHeight / 2 : 1;
+    const auto bottomOffset =
+        srcHeight > 1 ? static_cast<std::ptrdiff_t>(srcBytesPerRow) : 0;
+
+    for (auto y = 0; y < dstHeight; ++y)
+    {
+        const auto row = static_cast<std::ptrdiff_t>(y);
+        const auto* top = src + row * 2 * srcBytesPerRow;
+        fn(top, top + bottomOffset, srcWidth, dst + row * dstBytesPerRow, channels);
     }
 }
 
