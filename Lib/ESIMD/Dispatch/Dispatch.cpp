@@ -36,10 +36,11 @@ using ResizeFn = void (*)(const std::uint8_t*, int, int, std::uint8_t*, int, int
 
 ResizeFn pickResizeBilinear() noexcept
 {
-    // Bilinear blends one pixel's four channels per 128-bit step, so AVX2's
-    // 256-bit width adds nothing yet; x86 uses SSE2 until a 2-pixel AVX2 path
-    // lands.
 #if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return &backends::resizeBilinear_avx2;
+#endif
     return &backends::resizeBilinear_sse2;
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return &backends::resizeBilinear_neon;
@@ -55,8 +56,11 @@ using WarpFn =
 
 WarpFn pickWarpAffineInverse() noexcept
 {
-    // Same 128-bit per-pixel blend as resizeBilinear, so AVX2 adds nothing yet.
 #if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return &backends::warpAffineInverse_avx2;
+#endif
     return &backends::warpAffineInverse_sse2;
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return &backends::warpAffineInverse_neon;

@@ -245,6 +245,20 @@ void benchResize(const ResizeConfig& c)
                 scalarMs,
                 perSec(outPixels, scalarMs));
     report(baselineName(), outPixels, simdMs, scalarMs, "Mpix/s");
+
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+    {
+        const auto avx2 = &esimd::backends::resizeBilinear_avx2;
+        const auto avx2Ms = timeMs(
+            iters,
+            src.data(),
+            src.size(),
+            dst.data(),
+            [&] { avx2(src.data(), c.srcW, c.srcH, dst.data(), c.dstW, c.dstH); });
+        report("avx2", outPixels, avx2Ms, scalarMs, "Mpix/s");
+    }
+#endif
     std::printf("\n");
 }
 
@@ -282,6 +296,21 @@ void benchWarp(const ResizeConfig& c)
                 scalarMs,
                 perSec(outPixels, scalarMs));
     report(baselineName(), outPixels, simdMs, scalarMs, "Mpix/s");
+
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+    {
+        const auto avx2 = &esimd::backends::warpAffineInverse_avx2;
+        const auto avx2Ms = timeMs(
+            iters,
+            src.data(),
+            src.size(),
+            dst.data(),
+            [&]
+            { avx2(src.data(), c.srcW, c.srcH, m, dst.data(), c.dstW, c.dstH); });
+        report("avx2", outPixels, avx2Ms, scalarMs, "Mpix/s");
+    }
+#endif
     std::printf("\n");
 }
 
