@@ -72,7 +72,9 @@ Two halves with opposite compilation rules, and the distinction is the point:
   them for its two pixels, and finishes the remainder through `Scalar`. The
   resize and the warp locate each pixel's taps in scalar code, blend
   `B::F4::pixels` pixels at a time and also finish the remainder through `Scalar`.
-  `FindByte.h` holds the byte scans and `Math.h` the elementwise math
+  `XorRepeatingKey.h` holds the byte masking: `U32` lanes, four vectors at a time,
+  with the key read as one word in memory order so that it is right on either
+  endianness. `FindByte.h` holds the byte scans and `Math.h` the elementwise math
   functions (`exp`, `exp2`, `log`, `log2`, `sin`, `cos`, `tanh`,
   and the less accurate `fastSin`, `fastCos`) over `F32`.
 - `Tu/` — one translation unit per ISA, instantiating the kernels for its
@@ -95,8 +97,8 @@ Two halves with opposite compilation rules, and the distinction is the point:
   `shouldDispatchAvx512` (`CpuFeatures.h`), stricter than `hasAvx512`. That pointer is
   a deliberate, non-inlinable boundary between baseline and AVX2/AVX-512 code.
   `swapRedBlue`, `unpremultiplyRgba8`, `compositeOverBlackToBgra`,
-  `convertNv12ToRgba`, `resizeBilinear`, `warpAffineInverse` and the byte scans
-  run their AVX2 code on an AVX-512 machine too.
+  `convertNv12ToRgba`, `resizeBilinear`, `warpAffineInverse`, `xorRepeatingKey` and
+  the byte scans run their AVX2 code on an AVX-512 machine too.
 - `Backends.h` — the per-backend entry points, and the one header of this half,
   besides the arch-guarded ones in `Backend/`, with per-architecture
   conditionals. This half's public interface carries none; `Vector.h`, the other

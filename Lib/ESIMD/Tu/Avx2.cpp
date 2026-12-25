@@ -21,6 +21,7 @@
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
 #include "../Kernels/WarpAffine.h"
+#include "../Kernels/XorRepeatingKey.h"
 
 namespace esimd::backends
 {
@@ -117,6 +118,18 @@ __attribute__((target("avx2,fma")))
 int countOf_avx2(const std::uint8_t* data, int count, const ByteClass& cls)
 {
     return kernels::countOfImpl<backend::Avx2>(data, count, cls);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void xorRepeatingKey_avx2(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount)
+{
+    kernels::xorRepeatingKeyImpl<backend::Avx2>(
+        in, kernels::loadKeyWord(key), out, byteCount);
 }
 
 #if defined(__GNUC__) || defined(__clang__)

@@ -27,6 +27,10 @@ It has two halves:
   plain string, skip whitespace, count the newlines before an error position.
   Same dispatch as the red/blue swap (SSE2 / AVX2 / NEON / SIMD128 / scalar), and
   exact on every one of them.
+- **Byte masking** (`ESIMD/ESIMD.h`). `xorRepeatingKey` XORs a buffer with a
+  repeating four-byte key, in place or into another buffer, at any length and
+  alignment: WebSocket masking and unmasking (RFC 6455). Same dispatch as the
+  byte scans.
 - **Math functions** (`ESIMD/ESIMD.h`). `exp`, `exp2`, `log`, `log2`, `sin`,
   `cos` and `tanh`, and the faster, less accurate `fastSin` and `fastCos`, over
   float arrays, with the same runtime dispatch, plus
@@ -61,6 +65,14 @@ if (esimd::allOf(text, esimd::below(0x80))) ...          // pure ASCII?
 A `ByteClass` holds up to eight individual bytes and two inclusive ranges
 (`inRange('0', '9')`, `below(x)`, `above(x)`), unioned with `|`. Positions are
 `int` indices into the buffer; a find that matches nothing returns the size.
+
+`xorRepeatingKey` takes the same buffers, for the text and for the key, and masks
+in place from an optional start offset:
+
+```cpp
+esimd::xorRepeatingKey(payload, key);        // unmask a received payload
+esimd::xorRepeatingKey(frame, key, header);  // mask what follows the header
+```
 
 ## Math functions
 

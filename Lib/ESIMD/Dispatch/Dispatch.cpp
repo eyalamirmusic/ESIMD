@@ -173,6 +173,25 @@ const ScanBackend& scanBackend() noexcept
     return backend;
 }
 
+using XorFn = void (*)(const std::uint8_t*, const std::uint8_t*, std::uint8_t*, int);
+
+XorFn pickXorRepeatingKey() noexcept
+{
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return &backends::xorRepeatingKey_avx2;
+#endif
+    return &backends::xorRepeatingKey_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &backends::xorRepeatingKey_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::xorRepeatingKey_wasm;
+#else
+    return &backends::xorRepeatingKey_scalar;
+#endif
+}
+
 using MathFn = void (*)(const float*, float*, int);
 
 // The math functions share one selection too: a polynomial per element is
@@ -385,6 +404,15 @@ int findFirstNot(const std::uint8_t* data, int count, const ByteClass& cls)
 int countOf(const std::uint8_t* data, int count, const ByteClass& cls)
 {
     return scanBackend().countOf(data, count, cls);
+}
+
+void xorRepeatingKey(const std::uint8_t* in,
+                     const std::uint8_t* key,
+                     std::uint8_t* out,
+                     int byteCount)
+{
+    static const XorFn fn = pickXorRepeatingKey();
+    fn(in, key, out, byteCount);
 }
 
 void exp(const float* a, float* out, int count)
