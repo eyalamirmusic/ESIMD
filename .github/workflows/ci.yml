@@ -216,7 +216,12 @@ jobs:
       - name: Build
         run: cmake --build build
 
+      # Without these, tests of a tier the CPU lacks skip and still pass. Every
+      # x64 lane here compiles both tiers in, but only SDE promises AVX-512.
       - name: Test
+        env:
+          ESIMD_REQUIRE_AVX2: ${{ runner.arch == 'X64' && '1' || '' }}
+          ESIMD_REQUIRE_AVX512: ${{ matrix.sde && '1' || '' }}
         run: ctest --test-dir build --output-on-failure -j 4 ${{ matrix.sde && '-V' || '' }}
 
       # The runner is arm64, so ctest ran only that slice.

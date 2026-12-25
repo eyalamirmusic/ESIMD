@@ -1,6 +1,5 @@
+#include "IsaTiers.h"
 #include "MixedWidth.h"
-
-#include <ESIMD/Cpu.h>
 
 #include <NanoTest/NanoTest.h>
 
@@ -85,7 +84,7 @@ auto tBaselineBesideAvx2 = test("ESIMD/vectorAtBaselineBesideAvx2") = []
 
 auto tAvx2BesideBaseline = test("ESIMD/vectorAtAvx2BesideBaseline") = []
 {
-    if (!esimd::cpu::hasAvx2Fma())
+    if (!esimd::tests::canTestAvx2())
         return;
 
     checkKernels(esimd::tests::avx2FloatKernels());

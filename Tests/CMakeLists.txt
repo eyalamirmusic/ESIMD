@@ -5,6 +5,7 @@ nano_add_executable(ESIMDTests
         SOURCES
         ESIMDTests.cpp
         Avx2SourceTests.cpp
+        IsaTiers.cpp
         MixedWidthBaseline.cpp
         MixedWidthTests.cpp
         TARGETS ESIMD ea_data_structures)
