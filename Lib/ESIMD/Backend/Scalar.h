@@ -105,12 +105,14 @@ struct Scalar
                      static_cast<float>(p[3])}};
         }
 
-        // Round each (non-negative) lane to a byte: lround + clamp to [0, 255].
+        // Round each (non-negative) lane to a byte: truncate(v + 0.5f), then clamp
+        // to [0, 255]. The sum is single precision, as in the SIMD backends. Not
+        // lround: for the float just below 0.5 the sum rounds up to 1.
         static void storePixel(std::uint8_t* out, F4 a)
         {
             for (int c = 0; c < 4; ++c)
             {
-                const int r = static_cast<int>(std::lround(a.v[c]));
+                const int r = static_cast<int>(a.v[c] + 0.5f);
                 out[c] = static_cast<std::uint8_t>(r < 0 ? 0 : (r > 255 ? 255 : r));
             }
         }

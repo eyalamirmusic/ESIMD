@@ -88,8 +88,8 @@ struct Wasm
             return {wasm_f32x4_convert_u32x4(wasm_u32x4_extend_low_u16x8(words))};
         }
 
-        // Round each (non-negative) lane with floor(v + 0.5) -- equal to lround
-        // here -- saturate to [0, 255], and store the four bytes. The narrowing
+        // Round each (non-negative) lane with truncate(v + 0.5f), the rule Scalar
+        // sets, saturate to [0, 255], and store the four bytes. The narrowing
         // pair is SSE2's packs/packus: signed to 16 bits, then to unsigned 8.
         static void storePixel(std::uint8_t* out, F4 a)
         {

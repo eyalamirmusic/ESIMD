@@ -229,6 +229,55 @@ auto tBaselineWarpMatchesScalar = test("ESIMD/baselineWarpMatchesScalar") = []
 #endif
 };
 
+namespace
+{
+struct RoundingCase
+{
+    float weight;
+    std::uint8_t expected;
+};
+
+// The floats around 0.5. For the one just below it, weight + 0.5f is a tie that
+// rounds up to 1.f, so the pixel rule gives 1 where lround would give 0.
+constexpr RoundingCase kRoundingCases[] = {
+    {0x1.fffffcp-2f, 0},
+    {0x1.fffffep-2f, 1},
+    {0.5f, 1},
+    {0x1.000002p-1f, 1},
+};
+
+// Samples between a texel of 0s and a texel of 1s, so that the blended value is
+// exactly the weight.
+void checkWarpRounding(WarpFn fn)
+{
+    const auto src = Pixels {0, 0, 0, 0, 1, 1, 1, 1};
+
+    for (const auto& [weight, expected]: kRoundingCases)
+    {
+        const auto c = WarpCase {2, 1, 1, 1, {0.f, 0.f, weight, 0.f, 0.f, 0.f}};
+        const auto oracle = Pixels {expected, expected, expected, expected};
+        check(runWarp(fn, src, c) == oracle);
+    }
+}
+} // namespace
+
+auto tScalarWarpRoundsAroundHalf = test("ESIMD/scalarWarpRoundsAroundHalf") = []
+{ checkWarpRounding(&esimd::backends::warpAffineInverse_scalar); };
+
+auto tBaselineWarpRoundsAroundHalf = test("ESIMD/baselineWarpRoundsAroundHalf") = []
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    checkWarpRounding(&esimd::backends::warpAffineInverse_sse2);
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    checkWarpRounding(&esimd::backends::warpAffineInverse_neon);
+#elif defined(__wasm_simd128__)
+    checkWarpRounding(&esimd::backends::warpAffineInverse_wasm);
+#endif
+};
+
+auto tWarpDispatchRoundsAroundHalf = test("ESIMD/warpDispatchRoundsAroundHalf") = []
+{ checkWarpRounding(&esimd::warpAffineInverse); };
+
 auto tResizeIdentityReturnsSource = test("ESIMD/resizeIdentityReturnsSource") = []
 {
     // Same-size bilinear with half-pixel centers samples each pixel exactly, so

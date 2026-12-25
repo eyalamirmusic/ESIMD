@@ -65,11 +65,10 @@ happens to be inconvenient:
   without AVX.
   - Standard-library function templates cannot be made internal, so code an ISA
     file compiles does not call them; `Backend/Bits.h` has `bitCast`,
-    `countTrailingZeros` and `countSetBits` instead. `std::floor` and
-    `std::lround` remain in the resize and warp path, which no ISA file
-    instantiates: replace them before adding one of those kernels to an ISA
-    file. `std::popcount` remains for cl without AVX2, and `std::bit_cast`
-    inside a constexpr.
+    `countTrailingZeros` and `countSetBits` instead. `std::floor` remains
+    in the resize and warp path, which no ISA file instantiates: replace it
+    before adding one of those kernels to an ISA file. `std::popcount` remains
+    for cl without AVX2, and `std::bit_cast` inside a constexpr.
   - To check, list the external, defined function symbols of the two ISA
     objects (`dumpbin /symbols`, `nm --defined-only --extern-only`, or `nm -gU`
     on macOS): they must be exactly the entry points, 11 in `Avx2.cpp` and 7 in

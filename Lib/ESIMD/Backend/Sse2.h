@@ -113,8 +113,8 @@ struct Sse2
             return {_mm_cvtepi32_ps(dwords)};
         }
 
-        // Round each (non-negative) lane with floor(v + 0.5) -- equal to lround
-        // here -- saturate to [0, 255], and store the four bytes.
+        // Round each (non-negative) lane with truncate(v + 0.5f), the rule Scalar
+        // sets, saturate to [0, 255], and store the four bytes.
         static void storePixel(std::uint8_t* out, F4 a)
         {
             const auto rounded =
