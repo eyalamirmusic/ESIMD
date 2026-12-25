@@ -5,9 +5,9 @@
 #include <bit>
 #include <limits>
 
-// Elementwise exp, exp2, log, log2, sin, cos and tanh, each written once over a
-// backend B. They are built only from lane operations that are exact IEEE
-// single precision and identical on every ISA -- add, subtract, multiply,
+// Elementwise exp, exp2, log, log2, sin, cos and tanh, and the faster, less
+// accurate fastSin and fastCos, each written once over a backend B. They are
+// built only from lane operations that are exact IEEE single precision and identical on every ISA -- add, subtract, multiply,
 // divide, ordered compares, bitwise selects, bit casts, integer adds and
 // shifts. No FMA, no reciprocal or rsqrt estimate, no min/max (SSE and NEON
 // disagree on NaN), and float-to-int conversion only of values already known
@@ -60,6 +60,17 @@ constexpr auto halfPi6 = 0x1.84698ap-48f;
 // Past 2^22 the quadrant no longer fits the rounding trick below; such
 // arguments are not reduced at all (sin gives 0 and cos gives 1).
 constexpr auto sinCosLargest = 0x1p22f;
+
+// pi in three chunks for the fast pair. The first two have 8 and 9 significant
+// bits, so j * chunk and both subtractions are exact for |j| < 2^15 (|x| below
+// ~102900); only the last subtraction rounds. No chunk is negative: with j = 0
+// that would subtract -0 and turn an x of -0 into +0.
+constexpr auto oneOverPi = 0.318309886183790672f;
+constexpr auto pi1 = 0x1.92p+1f;
+constexpr auto pi2 = 0x1.fbp-11f;
+constexpr auto pi3 = 0x1.5110b4p-21f;
+
+constexpr auto quietNaNBit = std::int32_t {0x00400000};
 
 // Above this, tanh is 1 to float precision; clamping there also keeps the
 // exponential far from overflow.
@@ -386,6 +397,68 @@ using Sin = SinCos<B, false>;
 
 template <class B>
 using Cos = SinCos<B, true>;
+
+template <class B, bool Cosine>
+struct FastSinCos
+{
+    using L = Lanes<B>;
+    using F = typename L::F;
+
+    // x = j pi + r with |r| <= pi/2 (slightly more for large |x|), then one
+    // polynomial of r, negated when j is odd. The polynomials are minimax fits
+    // whose rounded results never leave [-1, 1]. sin r is the product r * q(r^2),
+    // not a sum with r, so that -0 stays -0.
+    static F apply(F x)
+    {
+        const auto ax = L::abs(x);
+        const auto reducible = ax.lessEqual(L::splat(sinCosLargest));
+        const auto reduced = F::fromBits(x.bits() & reducible);
+
+        // The rounding of L::roundToNearest, whose intermediate sum also holds
+        // j's parity in its lowest bit.
+        const auto shifter = L::splat(0x1.8p+23f);
+        const auto shifted = reduced * L::splat(oneOverPi) + shifter;
+        const auto j = shifted - shifter;
+        const auto oddSign = shifted.bits().template shl<31>();
+
+        const auto r =
+            ((reduced - j * L::splat(pi1)) - j * L::splat(pi2)) - j * L::splat(pi3);
+        const auto y = L::flipSign(polynomial(r), oddSign);
+
+        // Setting the quiet bit turns +-inf into a NaN and leaves a quiet NaN
+        // as it was.
+        const auto finite = ax.lessThan(L::splat(infinity));
+        const auto notANumber = F::fromBits(x.bits() | L::splatInt(quietNaNBit));
+        return F::select(finite, y, notANumber);
+    }
+
+    static F polynomial(F r)
+    {
+        const auto z = r * r;
+
+        if constexpr (Cosine)
+            return L::horner(z,
+                             {0x1.850102p-16f,
+                              -0x1.6b374p-10f,
+                              0x1.554fa2p-5f,
+                              -0x1.ffffd2p-2f,
+                              1.f});
+        else
+            return L::horner(z,
+                             {0x1.5da3bep-19f,
+                              -0x1.9f6ddep-13f,
+                              0x1.110ebap-7f,
+                              -0x1.55554cp-3f,
+                              1.f})
+                   * r;
+    }
+};
+
+template <class B>
+using FastSin = FastSinCos<B, false>;
+
+template <class B>
+using FastCos = FastSinCos<B, true>;
 
 template <class B>
 struct Tanh

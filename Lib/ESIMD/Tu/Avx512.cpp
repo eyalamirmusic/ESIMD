@@ -69,6 +69,22 @@ void tanh_avx512(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Tanh, backend::Avx512>(a, out, count);
 }
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
+#endif
+void fastSin_avx512(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastSin, backend::Avx512>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
+#endif
+void fastCos_avx512(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastCos, backend::Avx512>(a, out, count);
+}
+
 } // namespace esimd::backends
 
 #endif

@@ -129,6 +129,8 @@ struct MathBackend
     MathFn sin;
     MathFn cos;
     MathFn tanh;
+    MathFn fastSin;
+    MathFn fastCos;
 };
 
 MathBackend pickMathBackend() noexcept
@@ -142,7 +144,9 @@ MathBackend pickMathBackend() noexcept
                 &backends::log2_avx512,
                 &backends::sin_avx512,
                 &backends::cos_avx512,
-                &backends::tanh_avx512};
+                &backends::tanh_avx512,
+                &backends::fastSin_avx512,
+                &backends::fastCos_avx512};
 #endif
 #if defined(ESIMD_HAS_AVX2)
     if (cpu::hasAvx2Fma())
@@ -152,7 +156,9 @@ MathBackend pickMathBackend() noexcept
                 &backends::log2_avx2,
                 &backends::sin_avx2,
                 &backends::cos_avx2,
-                &backends::tanh_avx2};
+                &backends::tanh_avx2,
+                &backends::fastSin_avx2,
+                &backends::fastCos_avx2};
 #endif
     return {&backends::exp_sse2,
             &backends::exp2_sse2,
@@ -160,7 +166,9 @@ MathBackend pickMathBackend() noexcept
             &backends::log2_sse2,
             &backends::sin_sse2,
             &backends::cos_sse2,
-            &backends::tanh_sse2};
+            &backends::tanh_sse2,
+            &backends::fastSin_sse2,
+            &backends::fastCos_sse2};
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return {&backends::exp_neon,
             &backends::exp2_neon,
@@ -168,7 +176,9 @@ MathBackend pickMathBackend() noexcept
             &backends::log2_neon,
             &backends::sin_neon,
             &backends::cos_neon,
-            &backends::tanh_neon};
+            &backends::tanh_neon,
+            &backends::fastSin_neon,
+            &backends::fastCos_neon};
 #elif defined(__wasm_simd128__)
     return {&backends::exp_wasm,
             &backends::exp2_wasm,
@@ -176,7 +186,9 @@ MathBackend pickMathBackend() noexcept
             &backends::log2_wasm,
             &backends::sin_wasm,
             &backends::cos_wasm,
-            &backends::tanh_wasm};
+            &backends::tanh_wasm,
+            &backends::fastSin_wasm,
+            &backends::fastCos_wasm};
 #else
     return {&backends::exp_scalar,
             &backends::exp2_scalar,
@@ -184,7 +196,9 @@ MathBackend pickMathBackend() noexcept
             &backends::log2_scalar,
             &backends::sin_scalar,
             &backends::cos_scalar,
-            &backends::tanh_scalar};
+            &backends::tanh_scalar,
+            &backends::fastSin_scalar,
+            &backends::fastCos_scalar};
 #endif
 }
 
@@ -300,6 +314,16 @@ void cos(const float* a, float* out, int count)
 void tanh(const float* a, float* out, int count)
 {
     mathBackend().tanh(a, out, count);
+}
+
+void fastSin(const float* a, float* out, int count)
+{
+    mathBackend().fastSin(a, out, count);
+}
+
+void fastCos(const float* a, float* out, int count)
+{
+    mathBackend().fastCos(a, out, count);
 }
 
 } // namespace esimd

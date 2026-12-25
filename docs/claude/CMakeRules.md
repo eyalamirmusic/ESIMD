@@ -72,7 +72,7 @@ happens to be inconvenient:
     for cl without AVX2, and `std::bit_cast` inside a constexpr.
   - To check, list the external, defined function symbols of the two ISA
     objects (`dumpbin /symbols`, `nm --defined-only --extern-only`, or `nm -gU`
-    on macOS): they must be exactly the entry points, 13 in `Avx2.cpp` and 7 in
+    on macOS): they must be exactly the entry points, 15 in `Avx2.cpp` and 9 in
     `Avx512.cpp`. A build with inlining off is the strictest test.
   - A consumer's AVX2 file is only partly covered: the per-width inline
     namespaces keep the `Vector.h` types apart, but a standard-library function

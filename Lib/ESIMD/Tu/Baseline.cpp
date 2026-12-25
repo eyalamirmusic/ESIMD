@@ -95,6 +95,16 @@ void tanh_sse2(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Tanh, backend::Sse2>(a, out, count);
 }
 
+void fastSin_sse2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastSin, backend::Sse2>(a, out, count);
+}
+
+void fastCos_sse2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastCos, backend::Sse2>(a, out, count);
+}
+
 } // namespace esimd::backends
 
 #elif defined(__aarch64__) || defined(_M_ARM64)
@@ -182,6 +192,16 @@ void tanh_neon(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Tanh, backend::Neon>(a, out, count);
 }
 
+void fastSin_neon(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastSin, backend::Neon>(a, out, count);
+}
+
+void fastCos_neon(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastCos, backend::Neon>(a, out, count);
+}
+
 } // namespace esimd::backends
 
 #elif defined(__wasm_simd128__)
@@ -267,6 +287,16 @@ void cos_wasm(const float* a, float* out, int count)
 void tanh_wasm(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Tanh, backend::Wasm>(a, out, count);
+}
+
+void fastSin_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastSin, backend::Wasm>(a, out, count);
+}
+
+void fastCos_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastCos, backend::Wasm>(a, out, count);
 }
 
 } // namespace esimd::backends

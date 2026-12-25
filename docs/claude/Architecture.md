@@ -63,7 +63,8 @@ Two halves with opposite compilation rules, and the distinction is the point:
   resize and the warp locate each pixel's taps in scalar code, blend
   `B::F4::pixels` pixels at a time and also finish the remainder through `Scalar`.
   `FindByte.h` holds the byte scans and `Math.h` the elementwise math
-  functions (`exp`, `exp2`, `log`, `log2`, `sin`, `cos`, `tanh`) over `F32`.
+  functions (`exp`, `exp2`, `log`, `log2`, `sin`, `cos`, `tanh`,
+  and the less accurate `fastSin`, `fastCos`) over `F32`.
 - `Tu/` — one translation unit per ISA, instantiating the kernels for its
   backend: `Scalar.cpp`, `Baseline.cpp` (SSE2 on x86-64, NEON on arm64,
   SIMD128 on WebAssembly built with `-msimd128` and nothing on WebAssembly

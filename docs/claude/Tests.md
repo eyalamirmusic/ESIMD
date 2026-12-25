@@ -6,7 +6,7 @@ functions at counts chosen to straddle every lane width (zero, sub-lane, exact
 multiples and odd remainders), the resize and the warp over a fixed list of image
 sizes — and the dispatched entry
 points against the oracle again. An AVX2 case self-skips on a CPU or in a build without it, and
-so does `ESIMD/avx512MathMatchesScalar`, which checks the seven AVX-512 math
+so does `ESIMD/avx512MathMatchesScalar`, which checks the nine AVX-512 math
 functions. A skipped case still counts as passed, but `Tests/IsaTiers.h`, which
 every such case goes through, prints one line per tier and process, such as
 `AVX-512 tests skipped: this CPU lacks it` or `AVX2 tests skipped: not compiled
@@ -15,6 +15,10 @@ pass `-V` to see it. With `ESIMD_REQUIRE_AVX2=1` or `ESIMD_REQUIRE_AVX512=1` in
 the environment, those cases fail instead of skipping. Neither says which tier
 the dispatcher uses; `ESIMD/avx512DispatchNeedsFullClock` checks that choice on
 made-up feature sets, so it runs on every machine.
+`ESIMD/mathAccuracyWithinDocumentedBound` samples each function's range against
+double precision. `fastSin` and `fastCos` also have an absolute bound there: a
+result inside it is not held to the ULP bound. The bounds in `ESIMD.h` come from
+a sweep over every float, so rerun one after changing a kernel.
 `ESIMD/vectorMatchesScalarLoop` and `ESIMD/doubleVectorMatchesScalarLoop`
 exercise `Vector.h` at the test target's own width, with exact small-integer
 values so a fused and an unfused multiply-add agree, as do

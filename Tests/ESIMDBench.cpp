@@ -457,12 +457,16 @@ struct MathRow
 EA::Vector<MathRow> mathRows()
 {
     using namespace esimd::backends;
-    const char* names[] = {"exp", "exp2", "log", "log2", "sin", "cos", "tanh"};
+    const char* names[] = {
+        "exp", "exp2", "log", "log2", "sin", "fastSin", "cos", "fastCos", "tanh"};
+    constexpr auto rowCount = static_cast<int>(std::size(names));
     const MathFn references[] = {&scalarMath<stdExp>,
                                  &scalarMath<stdExp2>,
                                  &scalarMath<stdLog>,
                                  &scalarMath<stdLog2>,
                                  &scalarMath<stdSin>,
+                                 &scalarMath<stdSin>,
+                                 &scalarMath<stdCos>,
                                  &scalarMath<stdCos>,
                                  &scalarMath<stdTanh>};
     const MathFn scalars[] = {&exp_scalar,
@@ -470,7 +474,9 @@ EA::Vector<MathRow> mathRows()
                               &log_scalar,
                               &log2_scalar,
                               &sin_scalar,
+                              &fastSin_scalar,
                               &cos_scalar,
+                              &fastCos_scalar,
                               &tanh_scalar};
 #if defined(__x86_64__) || defined(_M_X64)
     const MathFn baselines[] = {&exp_sse2,
@@ -478,7 +484,9 @@ EA::Vector<MathRow> mathRows()
                                 &log_sse2,
                                 &log2_sse2,
                                 &sin_sse2,
+                                &fastSin_sse2,
                                 &cos_sse2,
+                                &fastCos_sse2,
                                 &tanh_sse2};
 #elif defined(__aarch64__) || defined(_M_ARM64)
     const MathFn baselines[] = {&exp_neon,
@@ -486,7 +494,9 @@ EA::Vector<MathRow> mathRows()
                                 &log_neon,
                                 &log2_neon,
                                 &sin_neon,
+                                &fastSin_neon,
                                 &cos_neon,
+                                &fastCos_neon,
                                 &tanh_neon};
 #elif defined(__wasm_simd128__)
     const MathFn baselines[] = {&exp_wasm,
@@ -494,12 +504,14 @@ EA::Vector<MathRow> mathRows()
                                 &log_wasm,
                                 &log2_wasm,
                                 &sin_wasm,
+                                &fastSin_wasm,
                                 &cos_wasm,
+                                &fastCos_wasm,
                                 &tanh_wasm};
 #else
     const auto& baselines = scalars;
 #endif
-    MathFn avx2[] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    MathFn avx2[rowCount] = {};
 #if defined(ESIMD_HAS_AVX2)
     if (esimd::cpu::hasAvx2Fma())
     {
@@ -508,13 +520,14 @@ EA::Vector<MathRow> mathRows()
                                     &log_avx2,
                                     &log2_avx2,
                                     &sin_avx2,
+                                    &fastSin_avx2,
                                     &cos_avx2,
+                                    &fastCos_avx2,
                                     &tanh_avx2};
         std::copy(std::begin(available), std::end(available), avx2);
     }
 #endif
-    MathFn avx512[] = {
-        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    MathFn avx512[rowCount] = {};
 #if defined(ESIMD_HAS_AVX512)
     if (esimd::cpu::hasAvx512())
     {
@@ -523,14 +536,16 @@ EA::Vector<MathRow> mathRows()
                                     &log_avx512,
                                     &log2_avx512,
                                     &sin_avx512,
+                                    &fastSin_avx512,
                                     &cos_avx512,
+                                    &fastCos_avx512,
                                     &tanh_avx512};
         std::copy(std::begin(available), std::end(available), avx512);
     }
 #endif
 
     auto rows = EA::Vector<MathRow> {};
-    for (int i = 0; i < 7; ++i)
+    for (int i = 0; i < rowCount; ++i)
         rows.add(
             {names[i], references[i], scalars[i], baselines[i], avx2[i], avx512[i]});
     return rows;
@@ -559,7 +574,7 @@ void benchMath(int count)
         };
 
         const auto referenceMs = time(row.reference);
-        std::printf("    %-5s | std    %8.3f ms %7.1f Melem/s",
+        std::printf("    %-7s | std    %8.3f ms %7.1f Melem/s",
                     row.name,
                     referenceMs,
                     perSec(count, referenceMs));

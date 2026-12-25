@@ -23,3 +23,9 @@ converts back from the sign bits (`movepi32_mask`). The test
 `ESIMD/mathOracleMatchesRecordedBits` pins the scalar oracle's output bits as
 recorded on arm64, so a deliberate change to a math kernel must update those
 hashes.
+
+`fastSin` and `fastCos` trade accuracy for speed, not determinism: every rule
+above holds for them. They reduce by pi instead of pi/2, so one polynomial does
+and the sign comes from the quotient's parity, and pi is split into three chunks
+instead of six for pi/2. Fused multiply-adds would make them faster still, but
+the result would then depend on whether the CPU has them.
