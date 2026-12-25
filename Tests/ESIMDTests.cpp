@@ -315,6 +315,16 @@ auto tBaselineResizeMatchesScalar = test("ESIMD/baselineResizeMatchesScalar") = 
 #endif
 };
 
+auto tAvx2ResizeMatchesScalar = test("ESIMD/avx2ResizeMatchesScalar") = []
+{
+    if (esimd::tests::canTestAvx2())
+    {
+#if defined(ESIMD_HAS_AVX2)
+        checkResizeAgainstScalar(&esimd::backends::resizeBilinear_avx2);
+#endif
+    }
+};
+
 auto tResizeDispatchMatchesScalar = test("ESIMD/resizeDispatchMatchesScalar") = []
 { checkResizeAgainstScalar(&esimd::resizeBilinear); };
 
@@ -371,6 +381,16 @@ auto tBaselineWarpMatchesScalar = test("ESIMD/baselineWarpMatchesScalar") = []
 #endif
 };
 
+auto tAvx2WarpMatchesScalar = test("ESIMD/avx2WarpMatchesScalar") = []
+{
+    if (esimd::tests::canTestAvx2())
+    {
+#if defined(ESIMD_HAS_AVX2)
+        checkWarpAgainstScalar(&esimd::backends::warpAffineInverse_avx2);
+#endif
+    }
+};
+
 auto tWarpDispatchMatchesScalar = test("ESIMD/warpDispatchMatchesScalar") = []
 { checkWarpAgainstScalar(&esimd::warpAffineInverse); };
 
@@ -392,16 +412,20 @@ constexpr RoundingCase kRoundingCases[] = {
 };
 
 // Samples between a texel of 0s and a texel of 1s, so that the blended value is
-// exactly the weight.
+// exactly the weight. Three equal output pixels, so that a backend blending two at
+// a time runs both its own store and the Scalar remainder.
 void checkWarpRounding(WarpFn fn)
 {
     const auto src = Pixels {0, 0, 0, 0, 1, 1, 1, 1};
 
     for (const auto& [weight, expected]: kRoundingCases)
     {
-        const auto c = WarpCase {2, 1, 1, 1, {0.f, 0.f, weight, 0.f, 0.f, 0.f}};
-        const auto oracle = Pixels {expected, expected, expected, expected};
-        check(runWarp(fn, src, c) == oracle);
+        const auto c = WarpCase {2, 1, 3, 1, {0.f, 0.f, weight, 0.f, 0.f, 0.f}};
+        const auto got = runWarp(fn, src, c);
+        check(std::all_of(got.begin(),
+                          got.end(),
+                          [&](std::uint8_t channel)
+                          { return channel == expected; }));
     }
 }
 } // namespace
@@ -418,6 +442,16 @@ auto tBaselineWarpRoundsAroundHalf = test("ESIMD/baselineWarpRoundsAroundHalf") 
 #elif defined(__wasm_simd128__)
     checkWarpRounding(&esimd::backends::warpAffineInverse_wasm);
 #endif
+};
+
+auto tAvx2WarpRoundsAroundHalf = test("ESIMD/avx2WarpRoundsAroundHalf") = []
+{
+    if (esimd::tests::canTestAvx2())
+    {
+#if defined(ESIMD_HAS_AVX2)
+        checkWarpRounding(&esimd::backends::warpAffineInverse_avx2);
+#endif
+    }
 };
 
 auto tWarpDispatchRoundsAroundHalf = test("ESIMD/warpDispatchRoundsAroundHalf") = []

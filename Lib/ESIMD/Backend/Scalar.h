@@ -82,12 +82,20 @@ struct Scalar
         static constexpr int lanes = 1;
     };
 
-    // The four channels of one RGBA pixel held as floats.
+    static int floorToInt(float x) { return static_cast<int>(std::floor(x)); }
+
+    // A group of RGBA pixels, four float channels each (one pixel here).
+    // broadcastPerPixel and loadPixels take one argument per pixel.
     struct F4
     {
         F4 operator+(F4 o) const
         {
             return {{v[0] + o.v[0], v[1] + o.v[1], v[2] + o.v[2], v[3] + o.v[3]}};
+        }
+
+        F4 operator-(F4 o) const
+        {
+            return {{v[0] - o.v[0], v[1] - o.v[1], v[2] - o.v[2], v[3] - o.v[3]}};
         }
 
         F4 operator*(F4 o) const
@@ -96,8 +104,9 @@ struct Scalar
         }
 
         static F4 broadcast(float x) { return {{x, x, x, x}}; }
+        static F4 broadcastPerPixel(float x) { return broadcast(x); }
 
-        static F4 loadPixel(const std::uint8_t* p)
+        static F4 loadPixels(const std::uint8_t* p)
         {
             return {{static_cast<float>(p[0]),
                      static_cast<float>(p[1]),
@@ -108,7 +117,7 @@ struct Scalar
         // Round each (non-negative) lane to a byte: truncate(v + 0.5f), then clamp
         // to [0, 255]. The sum is single precision, as in the SIMD backends. Not
         // lround: for the float just below 0.5 the sum rounds up to 1.
-        static void storePixel(std::uint8_t* out, F4 a)
+        static void storePixels(std::uint8_t* out, F4 a)
         {
             for (int c = 0; c < 4; ++c)
             {
@@ -118,6 +127,7 @@ struct Scalar
         }
 
         float v[4];
+        static constexpr int pixels = 1;
     };
 
     // A natural-width vector of signed 32-bit lanes (one lane here): the

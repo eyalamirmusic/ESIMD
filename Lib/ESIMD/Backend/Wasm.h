@@ -72,16 +72,20 @@ struct Wasm
         static constexpr int lanes = 4;
     };
 
-    // The four channels of one RGBA pixel held as floats (128-bit).
+    static int floorToInt(float x) { return static_cast<int>(std::floor(x)); }
+
+    // One RGBA pixel, its four channels held as floats (128-bit).
     struct F4
     {
         F4 operator+(F4 o) const { return {wasm_f32x4_add(v, o.v)}; }
+        F4 operator-(F4 o) const { return {wasm_f32x4_sub(v, o.v)}; }
         F4 operator*(F4 o) const { return {wasm_f32x4_mul(v, o.v)}; }
 
         static F4 broadcast(float x) { return {wasm_f32x4_splat(x)}; }
+        static F4 broadcastPerPixel(float x) { return broadcast(x); }
 
         // Load four packed bytes (one RGBA pixel) and widen to four floats.
-        static F4 loadPixel(const std::uint8_t* p)
+        static F4 loadPixels(const std::uint8_t* p)
         {
             const auto bytes = wasm_v128_load32_zero(p);
             const auto words = wasm_u16x8_extend_low_u8x16(bytes);
@@ -91,7 +95,7 @@ struct Wasm
         // Round each (non-negative) lane with truncate(v + 0.5f), the rule Scalar
         // sets, saturate to [0, 255], and store the four bytes. The narrowing
         // pair is SSE2's packs/packus: signed to 16 bits, then to unsigned 8.
-        static void storePixel(std::uint8_t* out, F4 a)
+        static void storePixels(std::uint8_t* out, F4 a)
         {
             const auto rounded = wasm_i32x4_trunc_sat_f32x4(
                 wasm_f32x4_add(a.v, wasm_f32x4_splat(0.5f)));
@@ -101,6 +105,7 @@ struct Wasm
         }
 
         v128_t v;
+        static constexpr int pixels = 1;
     };
 
     // Four signed 32-bit lanes (128-bit), the integer companion of F32.

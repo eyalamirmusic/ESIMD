@@ -6,9 +6,10 @@
 
 #include <immintrin.h>
 
-// AVX2 backend (256-bit). Only ever compiled inside Tu/Avx2.cpp, which carries
-// the -mavx2/-mfma (or /arch:AVX2) flag and is reached only through the runtime
-// dispatcher when the CPU supports AVX2 + FMA.
+// AVX2 backend (256-bit). In the library, only ever compiled inside Tu/Avx2.cpp,
+// which carries the -mavx2/-mfma (or /arch:AVX2) flag and is reached only through
+// the runtime dispatcher when the CPU supports AVX2 + FMA. Tests/Avx2Source.cpp
+// includes it too, under the same flags and the same check.
 namespace esimd::backend
 {
 
@@ -93,6 +94,60 @@ struct Avx2
 
         __m256i v;
         static constexpr int lanes = 8;
+    };
+
+    // SSE4.1's floor, since std::floor may not be called here; see Bits.h.
+    static int floorToInt(float x)
+    {
+        const auto v = _mm_set_ss(x);
+        return _mm_cvttss_si32(_mm_floor_ss(v, v));
+    }
+
+    // Two RGBA pixels, their channels held as floats (256-bit): the first pixel in
+    // the low half, the second in the high half. No FMA, as in F32.
+    struct F4
+    {
+        F4 operator+(F4 o) const { return {_mm256_add_ps(v, o.v)}; }
+        F4 operator-(F4 o) const { return {_mm256_sub_ps(v, o.v)}; }
+        F4 operator*(F4 o) const { return {_mm256_mul_ps(v, o.v)}; }
+
+        static F4 broadcast(float x) { return {_mm256_set1_ps(x)}; }
+
+        static F4 broadcastPerPixel(float a, float b)
+        {
+            const auto pair = _mm_unpacklo_ps(_mm_set_ss(a), _mm_set_ss(b));
+            return {
+                _mm256_permutevar8x32_ps(_mm256_castps128_ps256(pair),
+                                         _mm256_setr_epi32(0, 0, 0, 0, 1, 1, 1, 1))};
+        }
+
+        // Load four packed bytes (one RGBA pixel) from each address and widen to
+        // eight floats.
+        static F4 loadPixels(const std::uint8_t* a, const std::uint8_t* b)
+        {
+            int packedA;
+            int packedB;
+            std::memcpy(&packedA, a, 4);
+            std::memcpy(&packedB, b, 4);
+            const auto bytes =
+                _mm_insert_epi32(_mm_cvtsi32_si128(packedA), packedB, 1);
+            return {_mm256_cvtepi32_ps(_mm256_cvtepu8_epi32(bytes))};
+        }
+
+        // Round each (non-negative) lane with truncate(v + 0.5f), the rule Scalar
+        // sets, saturate to [0, 255], and store the eight bytes.
+        static void storePixels(std::uint8_t* out, F4 a)
+        {
+            const auto rounded =
+                _mm256_cvttps_epi32(_mm256_add_ps(a.v, _mm256_set1_ps(0.5f)));
+            const auto words = _mm_packs_epi32(_mm256_castsi256_si128(rounded),
+                                               _mm256_extracti128_si256(rounded, 1));
+            _mm_storel_epi64(reinterpret_cast<__m128i*>(out),
+                             _mm_packus_epi16(words, words));
+        }
+
+        __m256 v;
+        static constexpr int pixels = 2;
     };
 
     // Eight signed 32-bit lanes (256-bit), the integer companion of F32.

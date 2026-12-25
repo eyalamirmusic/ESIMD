@@ -26,7 +26,8 @@ values so a fused and an unfused multiply-add agree, as do
 the same binary, each against scalar loops. It also checks which kernels
 `KernelTiers.h` offers: two where the AVX2 tests can run, one elsewhere.
 `Tests/Avx2SourceTests.cpp` calls a fused multiply-add in a file added with
-`esimd_target_avx2_sources` and checks that the result was fused. That file has
+`esimd_target_avx2_sources` and checks that the result was fused. The same file
+exposes the internal `Avx2::floorToInt`, checked against `std::floor`. It has
 a `*Fallback.cpp` for targets that cannot take AVX2 sources.
 Under Emscripten the tests and the benchmark link with
 `-sALLOW_MEMORY_GROWTH=1`.

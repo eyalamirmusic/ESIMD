@@ -14,4 +14,9 @@ void fusedMultiplyAddEight(const float* a,
         out[lane] = std::fma(a[lane], b[lane], c[lane]);
 }
 
+int floorToIntAvx2(float x) noexcept
+{
+    return static_cast<int>(std::floor(x));
+}
+
 } // namespace esimd::tests

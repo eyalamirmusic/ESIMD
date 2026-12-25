@@ -13,8 +13,8 @@ namespace
 // and run on every platform -- instantiating it with the Scalar backend makes it
 // the reference oracle. Half-pixel-center mapping with edge clamping (OpenCV
 // semantics); no heap allocation (the source mapping is computed inline). The
-// per-pixel blend is the shared blendTaps primitive, so all backends agree
-// bit-for-bit when the TU is compiled -ffp-contract=off.
+// blend is the shared blendPixels primitive, so all backends agree bit-for-bit
+// when the TU is compiled -ffp-contract=off.
 template <class B>
 void resizeBilinearImpl(const std::uint8_t* in,
                         int srcW,
@@ -31,34 +31,31 @@ void resizeBilinearImpl(const std::uint8_t* in,
     for (int dy = 0; dy < dstH; ++dy)
     {
         const float fy = (static_cast<float>(dy) + 0.5f) * scaleY - 0.5f;
-        const int y0 = static_cast<int>(std::floor(fy));
+        const int y0 = B::floorToInt(fy);
         const float wy = fy - static_cast<float>(y0);
-        const float oneMinusWy = 1.f - wy;
         const std::uint8_t* rowTop =
             in + static_cast<std::ptrdiff_t>(clampi(y0, 0, maxY)) * srcW * 4;
         const std::uint8_t* rowBot =
             in + static_cast<std::ptrdiff_t>(clampi(y0 + 1, 0, maxY)) * srcW * 4;
 
-        for (int dx = 0; dx < dstW; ++dx)
+        const auto locate = [=](int dx) -> SourcePixel
         {
             const float fx = (static_cast<float>(dx) + 0.5f) * scaleX - 0.5f;
-            const int x0 = static_cast<int>(std::floor(fx));
+            const int x0 = B::floorToInt(fx);
             const float wx = fx - static_cast<float>(x0);
-            const float oneMinusWx = 1.f - wx;
             const int x0c = clampi(x0, 0, maxX);
             const int x1c = clampi(x0 + 1, 0, maxX);
 
-            blendTaps<B>(rowTop + x0c * 4,
-                         rowTop + x1c * 4,
-                         rowBot + x0c * 4,
-                         rowBot + x1c * 4,
-                         oneMinusWx * oneMinusWy,
-                         wx * oneMinusWy,
-                         oneMinusWx * wy,
-                         wx * wy,
-                         out);
-            out += 4;
-        }
+            return {rowTop + x0c * 4,
+                    rowTop + x1c * 4,
+                    rowBot + x0c * 4,
+                    rowBot + x1c * 4,
+                    wx,
+                    wy};
+        };
+
+        blendRow<B>(locate, out, 0, dstW);
+        out += static_cast<std::ptrdiff_t>(dstW) * 4;
     }
 }
 
