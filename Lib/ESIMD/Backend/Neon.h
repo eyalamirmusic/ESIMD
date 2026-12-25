@@ -107,8 +107,8 @@ struct Neon
             return {vcvtq_f32_u32(vmovl_u16(words))};
         }
 
-        // Round each (non-negative) lane with floor(v + 0.5) -- equal to lround
-        // here -- saturate to [0, 255], and store the four bytes.
+        // Round each (non-negative) lane with truncate(v + 0.5f), the rule Scalar
+        // sets, saturate to [0, 255], and store the four bytes.
         static void storePixel(std::uint8_t* out, F4 a)
         {
             const auto rounded = vcvtq_s32_f32(vaddq_f32(a.v, vdupq_n_f32(0.5f)));
