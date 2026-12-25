@@ -10,46 +10,14 @@ target_sources(ESIMD PRIVATE
         Tu/Scalar.cpp
         Tu/Baseline.cpp)
 
-# Architecture detection: prefer the Apple multi-arch list (which can hold both
-# arm64 and x86_64 for a universal build), otherwise the single system processor.
-set(_esimd_archs "${CMAKE_OSX_ARCHITECTURES}")
-if (NOT _esimd_archs)
-    set(_esimd_archs "${CMAKE_SYSTEM_PROCESSOR}")
-endif ()
-
-set(_esimd_x86 OFF)
-set(_esimd_arm OFF)
-foreach (_arch IN LISTS _esimd_archs)
-    if (_arch MATCHES "^(x86_64|amd64|AMD64|x64)$")
-        set(_esimd_x86 ON)
-    elseif (_arch MATCHES "^(arm64|arm64e|aarch64)$")
-        set(_esimd_arm ON)
-    endif ()
-endforeach ()
-
 # The AVX2 backend is a separately compiled, runtime-selected translation unit.
-# It exists only for a single-arch x86-64 build: a per-source -mavx2 cannot be
-# expressed per-slice in an Apple universal (arm64;x86_64) compile, so a
-# universal x86 slice falls back to the SSE2 baseline instead. Emscripten names
-# its processor x86, which the match above already skips; it is excluded by
-# name too, since wasm has no AVX2 and no CPUID to select it with.
-if (_esimd_x86 AND NOT _esimd_arm AND NOT EMSCRIPTEN)
-    target_sources(ESIMD PRIVATE Tu/Avx2.cpp)
+# It takes no per-source LTO opt-out: IPO is off for this whole target below.
+esimd_target_supports_avx2(ESIMD _esimd_has_avx2)
+if (_esimd_has_avx2)
+    _esimd_add_avx2_sources(ESIMD "" Tu/Avx2.cpp)
     # PUBLIC so consumers (tests, callers) see a consistent declaration of the
     # AVX2 entry points and the dispatcher references a symbol that exists.
     target_compile_definitions(ESIMD PUBLIC ESIMD_HAS_AVX2=1)
-
-    if (MSVC)
-        set(_esimd_avx2_flags /arch:AVX2)
-    else ()
-        set(_esimd_avx2_flags -mavx2 -mfma)
-    endif ()
-
-    # The ISA flag must hit only this one TU; the per-source COMPILE_OPTIONS also
-    # excludes it from the unity blob, but mark it explicitly for intent.
-    set_source_files_properties(Tu/Avx2.cpp PROPERTIES
-            COMPILE_OPTIONS "${_esimd_avx2_flags}"
-            SKIP_UNITY_BUILD_INCLUSION ON)
 endif ()
 
 # WebAssembly SIMD128 is the baseline ISA of a whole module, not a dispatched

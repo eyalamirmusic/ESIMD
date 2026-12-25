@@ -1,0 +1,21 @@
+# Determinism contract
+
+The elementwise primitives and the image kernels are bit-identical at every
+vector width and on every build. The reductions (`sumOfSquares`, `peakAbs`)
+use a fixed four-lane interleave so they are deterministic across builds and
+architectures, but not bit-equal to a naive sequential loop. Any change to a
+kernel must keep its test against the scalar oracle passing on every backend,
+and a new backend operation is added to `Scalar` first.
+
+The math functions are bit-identical across architectures too, which
+constrains `Math.h`: only exactly rounded lane operations (no FMA intrinsics,
+no reciprocal/rsqrt estimates, no min/max, whose NaN rules differ between SSE
+and NEON), float-to-int conversion only of values already integral and in
+range (`cvttps` and NEON disagree outside it), and every NaN returned is the
+input passed through a select or a constant, never one produced by
+arithmetic (x86 and ARM give it different sign bits, and wasm leaves it
+nondeterministic). The `Wasm` backend has the same constraints: no relaxed
+SIMD, and `i32x4.trunc_sat` saturates like NEON. The test
+`ESIMD/mathOracleMatchesRecordedBits` pins the scalar oracle's output bits as
+recorded on arm64, so a deliberate change to a math kernel must update those
+hashes.

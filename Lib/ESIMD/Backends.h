@@ -9,7 +9,7 @@
 // header where per-architecture / per-feature conditionals are allowed; the
 // public interface stays free of them.
 
-#include "Dispatch/Cpu.h"
+#include "Cpu.h"
 
 namespace esimd::backends
 {

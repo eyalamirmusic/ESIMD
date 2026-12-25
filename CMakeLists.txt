@@ -8,6 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/CMake")
 
 include(ESIMDTargetSetup)
+include(ESIMDAvx2)
 
 option(ESIMD_UNITY_BUILD "Compile ESIMD as a CMake unity build" OFF)
 option(ESIMD_BUILD_TESTS "Build the ESIMD tests and benchmark" OFF)

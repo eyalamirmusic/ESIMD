@@ -1,11 +1,4 @@
 #pragma once
 
-namespace esimd::cpu
-{
-
-// True when the running CPU supports AVX2 and FMA and the OS has enabled YMM
-// state (so VEX-encoded 256-bit code is safe to run). Detected once and cached.
-// Always false on non-x86 targets.
-bool hasAvx2Fma() noexcept;
-
-} // namespace esimd::cpu
+// The header's former place, kept for code that already includes it.
+#include "../Cpu.h"
