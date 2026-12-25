@@ -212,6 +212,30 @@ void cos_avx2(const float* a, float* out, int count)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx2,fma")))
 #endif
+void tan_avx2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tan, backend::Avx2>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void atan_avx2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Atan, backend::Avx2>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void atan2_avx2(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Atan2, backend::Avx2>(a, b, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
 void tanh_avx2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Tanh, backend::Avx2>(a, out, count);

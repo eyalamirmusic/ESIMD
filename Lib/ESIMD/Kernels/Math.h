@@ -5,9 +5,9 @@
 #include <bit>
 #include <limits>
 
-// Elementwise exp, exp2, log, log2, log10, sin, cos, tanh and pow, and the
-// faster, less accurate fastSin and fastCos, each written once over a backend
-// B. They are built only from lane operations that are correctly rounded IEEE
+// Elementwise exp, exp2, log, log2, log10, sin, cos, tan, atan, tanh, pow and
+// atan2, and the faster, less accurate fastSin and fastCos, each written once
+// over a backend B. They are built only from lane operations that are correctly rounded IEEE
 // single precision (double for log10 and pow) and identical on every ISA --
 // add, subtract, multiply, divide, float to double and back, ordered compares,
 // bitwise selects, bit casts, integer adds and shifts. No FMA, no reciprocal or
@@ -52,8 +52,8 @@ constexpr auto log2OfEMinusOne = 0.44269504088896340736f;
 
 // pi/2 as five consecutive 9-bit windows of its binary expansion and a
 // full-precision tail (residual ~1e-22). No chunk has more than 8 significant
-// bits, so every j * chunk is exact for |j| < 2^16; that is what keeps sin and
-// cos within 1.3 ULP up to |x| = 2^16, even right next to a multiple of pi/2.
+// bits, so every j * chunk is exact for |j| < 2^16; that is what keeps sin, cos
+// and tan accurate up to |x| = 2^16, even right next to a multiple of pi/2.
 constexpr auto twoOverPi = 0.636619772367581343f;
 constexpr auto halfPi1 = 0x1.92p+0f;
 constexpr auto halfPi2 = 0x1.f8p-12f;
@@ -63,7 +63,7 @@ constexpr auto halfPi5 = 0x1.68p-39f;
 constexpr auto halfPi6 = 0x1.84698ap-48f;
 
 // Past 2^22 the quadrant no longer fits the rounding trick below; such
-// arguments are not reduced at all (sin gives 0 and cos gives 1).
+// arguments are not reduced at all (sin and tan give 0 and cos gives 1).
 constexpr auto sinCosLargest = 0x1p22f;
 
 // pi in three chunks for the fast pair. The first two have 8 and 9 significant
@@ -74,6 +74,10 @@ constexpr auto oneOverPi = 0.318309886183790672f;
 constexpr auto pi1 = 0x1.92p+1f;
 constexpr auto pi2 = 0x1.fbp-11f;
 constexpr auto pi3 = 0x1.5110b4p-21f;
+
+// pi/2 as the nearest float and what is left of it. Twice each is pi.
+constexpr auto halfPiHi = 0x1.921fb6p+0f;
+constexpr auto halfPiLo = -0x1.777a5cp-25f;
 
 constexpr auto quietNaNBit = std::int32_t {0x00400000};
 
@@ -501,24 +505,30 @@ struct Pow
     }
 };
 
-template <class B, bool Cosine>
-struct SinCos
+// The argument reduction of sin, cos and tan: x = j pi/2 + (hi + lo) with
+// |hi| <= pi/4 and lo below the last bit of hi. An |x| above sinCosLargest is
+// taken as 0.
+template <class B>
+struct HalfPiReduction
 {
     using L = Lanes<B>;
     using F = typename L::F;
     using I = typename L::I;
 
-    // x - j pi/2 as an unevaluated sum hi + lo. The first two chunk
-    // subtractions are exact; each later one keeps its rounding error in lo
-    // (Fast2Sum, error-free here because every j * chunk is exact), so r is
-    // accurate both when it is near pi/4 and when it nearly cancels to zero.
-    struct Reduced
+    static HalfPiReduction of(F x)
     {
-        F hi;
-        F lo;
-    };
+        const auto reducible = L::abs(x).lessEqual(L::splat(sinCosLargest));
+        const auto reduced = F::select(reducible, x, L::splat(0.f));
 
-    static Reduced reduce(F x, F j)
+        const auto j = L::roundToNearest(reduced * L::splat(twoOverPi));
+        return subtract(reduced, j);
+    }
+
+    // The first two chunk subtractions are exact; each later one keeps its
+    // rounding error in lo (Fast2Sum, error-free here because every j * chunk
+    // is exact), so the result is accurate both when it is near pi/4 and when
+    // it nearly cancels to zero.
+    static HalfPiReduction subtract(F x, F j)
     {
         auto hi = (x - j * L::splat(halfPi1)) - j * L::splat(halfPi2);
         auto lo = L::splat(0.f);
@@ -535,8 +545,19 @@ struct SinCos
 
         lo = lo - j * L::splat(halfPi6);
         const auto r = hi + lo;
-        return {r, (hi - r) + lo};
+        return {r, (hi - r) + lo, j.truncate()};
     }
+
+    F hi;
+    F lo;
+    I quadrant;
+};
+
+template <class B, bool Cosine>
+struct SinCos
+{
+    using L = Lanes<B>;
+    using F = typename L::F;
 
     // x = j pi/2 + r with |r| <= pi/4, then the sine or cosine polynomial of r
     // chosen and signed by the quadrant. The low part of r enters each
@@ -544,13 +565,7 @@ struct SinCos
     // cos(r + d) ~ cos r - d r.
     static F apply(F x)
     {
-        const auto reducible = L::abs(x).lessEqual(L::splat(sinCosLargest));
-        const auto reduced = F::select(reducible, x, L::splat(0.f));
-
-        const auto j = L::roundToNearest(reduced * L::splat(twoOverPi));
-        const auto [r, d] = reduce(reduced, j);
-
-        auto quadrant = j.truncate();
+        auto [r, d, quadrant] = HalfPiReduction<B>::of(x);
         if constexpr (Cosine)
             quadrant = quadrant + L::splatInt(1);
 
@@ -585,6 +600,142 @@ using Sin = SinCos<B, false>;
 
 template <class B>
 using Cos = SinCos<B, true>;
+
+template <class B>
+struct Tan
+{
+    using L = Lanes<B>;
+    using F = typename L::F;
+
+    // x = j pi/2 + r with |r| <= pi/4: tan r for an even j and -1 / tan r for an
+    // odd one. The low part d of r enters as d (1 + tan^2 r), whose factor needs
+    // only a rough value.
+    static F apply(F x)
+    {
+        const auto [r, d, quadrant] = HalfPiReduction<B>::of(x);
+
+        const auto z = r * r;
+        const auto correction = L::horner(z,
+                                          {0x1.33e7c6p-7f,
+                                           0x1.96847ap-9f,
+                                           0x1.9072a0p-6f,
+                                           0x1.b5851ep-5f,
+                                           0x1.112deap-3f,
+                                           0x1.5554dep-2f})
+                                    * z * r
+                                + d * (L::splat(1.f) + L::splat(1.5f) * z);
+        const auto tanR = r + correction;
+
+        auto y = F::select(
+            L::template maskOfBit<0>(quadrant), L::splat(-1.f) / tanR, tanR);
+
+        y = F::select(x.equals(L::splat(0.f)), x, y);
+        y = F::select(L::abs(x).equals(L::splat(infinity)), L::splat(quietNaN), y);
+        return F::select(x.isNaN(), x, y);
+    }
+};
+
+// atan(q) for a quotient q in [0, 1], added to or subtracted from a multiple of
+// pi/2. q joins the multiple first, with its rounding error kept (Fast2Sum), and
+// the small rest of atan(q) after it, so only the last sum rounds a large value.
+template <class B>
+struct ArcTangent
+{
+    using L = Lanes<B>;
+    using F = typename L::F;
+    using I = typename L::I;
+
+    static F rest(F q)
+    {
+        const auto z = q * q;
+        return L::horner(z,
+                         {0x1.7eb9b6p-9f,
+                          -0x1.0c1d6cp-6f,
+                          0x1.61f0cap-5f,
+                          -0x1.35511cp-4f,
+                          0x1.b4deb2p-4f,
+                          -0x1.230a94p-3f,
+                          0x1.9978ecp-3f,
+                          -0x1.5554dcp-2f})
+               * z * q;
+    }
+
+    // hi + lo + atan(q), or hi + lo - atan(q) where `minus` has the sign bit.
+    static F addTo(F hi, F lo, F q, I minus)
+    {
+        const auto signedQ = L::flipSign(q, minus);
+        const auto sum = hi + signedQ;
+        const auto error = (hi - sum) + signedQ;
+        return sum + (error + (L::flipSign(rest(q), minus) + lo));
+    }
+
+    // Splat of `value` where the mask is set and 0 elsewhere.
+    static F where(I mask, float value)
+    {
+        return F::fromBits(mask & L::splat(value).bits());
+    }
+};
+
+template <class B>
+struct Atan
+{
+    using L = Lanes<B>;
+    using F = typename L::F;
+    using A = ArcTangent<B>;
+
+    // atan |x| is pi/2 - atan(1 / |x|) above 1.
+    static F apply(F x)
+    {
+        const auto ax = L::abs(x);
+        const auto one = L::splat(1.f);
+        const auto inverted = one.lessThan(ax);
+
+        const auto q = F::select(inverted, one / ax, ax);
+        const auto y = A::addTo(A::where(inverted, halfPiHi),
+                                A::where(inverted, halfPiLo),
+                                q,
+                                inverted & L::splatInt(signBit));
+
+        return F::select(x.isNaN(), x, L::withSign(y, L::signOf(x)));
+    }
+};
+
+template <class B>
+struct Atan2
+{
+    using L = Lanes<B>;
+    using F = typename L::F;
+    using A = ArcTangent<B>;
+
+    // The angle of (|x|, |y|) from the nearer axis, whose tangent is the smaller
+    // of the two over the larger and so never overflows, then placed in its
+    // quadrant. Equal coordinates have the quotient 1, two infinities included,
+    // and a zero smaller one has 0, two zeros included.
+    static F apply(F y, F x)
+    {
+        const auto ay = L::abs(y);
+        const auto ax = L::abs(x);
+        const auto steep = ax.lessThan(ay);
+        const auto smaller = F::select(steep, ax, ay);
+        const auto larger = F::select(steep, ay, ax);
+
+        const auto quotient =
+            F::select(ax.equals(ay), L::splat(1.f), smaller / larger);
+        const auto q =
+            F::fromBits(quotient.bits() & L::splat(0.f).lessThan(smaller));
+
+        const auto leftward = x.bits().template shr<31>();
+        const auto hi =
+            F::select(steep, L::splat(halfPiHi), A::where(leftward, 2.f * halfPiHi));
+        const auto lo =
+            F::select(steep, L::splat(halfPiLo), A::where(leftward, 2.f * halfPiLo));
+        const auto angle =
+            A::addTo(hi, lo, q, (steep ^ leftward) & L::splatInt(signBit));
+
+        const auto result = L::withSign(angle, L::signOf(y));
+        return F::select(y.isNaN(), y, F::select(x.isNaN(), x, result));
+    }
+};
 
 template <class B, bool Cosine>
 struct FastSinCos

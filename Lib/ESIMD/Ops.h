@@ -145,6 +145,27 @@ void cos(Dst& dst)
     cos(dst.data(), dst.data(), (int) dst.size());
 }
 
+// dst[i] = tan(dst[i])
+template <MutableFloatBuffer Dst>
+void tan(Dst& dst)
+{
+    tan(dst.data(), dst.data(), (int) dst.size());
+}
+
+// dst[i] = atan(dst[i])
+template <MutableFloatBuffer Dst>
+void atan(Dst& dst)
+{
+    atan(dst.data(), dst.data(), (int) dst.size());
+}
+
+// ys[i] = atan2(ys[i], xs[i])
+template <MutableFloatBuffer Dst, FloatBuffer Xs>
+void atan2(Dst& ys, const Xs& xs)
+{
+    atan2(ys.data(), xs.data(), ys.data(), commonCount(ys, xs));
+}
+
 // dst[i] = tanh(dst[i])
 template <MutableFloatBuffer Dst>
 void tanh(Dst& dst)

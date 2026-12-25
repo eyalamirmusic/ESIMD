@@ -1954,6 +1954,9 @@ EA::Vector<MathFunction> mathFunctions()
         {"log10", &log10_scalar, [](double x) { return std::log10(x); }, 0.52});
     functions.add({"sin", &sin_scalar, [](double x) { return std::sin(x); }, 1.3});
     functions.add({"cos", &cos_scalar, [](double x) { return std::cos(x); }, 1.3});
+    functions.add({"tan", &tan_scalar, [](double x) { return std::tan(x); }, 2.0});
+    functions.add(
+        {"atan", &atan_scalar, [](double x) { return std::atan(x); }, 1.5});
     functions.add(
         {"tanh", &tanh_scalar, [](double x) { return std::tanh(x); }, 1.35});
     functions.add({"fastSin",
@@ -1976,6 +1979,8 @@ EA::Vector<MathFunction> mathFunctions()
                 &log10_sse2,
                 &sin_sse2,
                 &cos_sse2,
+                &tan_sse2,
+                &atan_sse2,
                 &tanh_sse2,
                 &fastSin_sse2,
                 &fastCos_sse2});
@@ -1990,6 +1995,8 @@ EA::Vector<MathFunction> mathFunctions()
                     &log10_avx2,
                     &sin_avx2,
                     &cos_avx2,
+                    &tan_avx2,
+                    &atan_avx2,
                     &tanh_avx2,
                     &fastSin_avx2,
                     &fastCos_avx2});
@@ -2006,6 +2013,8 @@ EA::Vector<MathFunction> mathFunctions()
                     &log10_avx512,
                     &sin_avx512,
                     &cos_avx512,
+                    &tan_avx512,
+                    &atan_avx512,
                     &tanh_avx512,
                     &fastSin_avx512,
                     &fastCos_avx512});
@@ -2020,6 +2029,8 @@ EA::Vector<MathFunction> mathFunctions()
                 &log10_neon,
                 &sin_neon,
                 &cos_neon,
+                &tan_neon,
+                &atan_neon,
                 &tanh_neon,
                 &fastSin_neon,
                 &fastCos_neon});
@@ -2032,6 +2043,8 @@ EA::Vector<MathFunction> mathFunctions()
                 &log10_wasm,
                 &sin_wasm,
                 &cos_wasm,
+                &tan_wasm,
+                &atan_wasm,
                 &tanh_wasm,
                 &fastSin_wasm,
                 &fastCos_wasm});
@@ -2045,6 +2058,8 @@ EA::Vector<MathFunction> mathFunctions()
                 &esimd::log10,
                 &esimd::sin,
                 &esimd::cos,
+                &esimd::tan,
+                &esimd::atan,
                 &esimd::tanh,
                 &esimd::fastSin,
                 &esimd::fastCos});
@@ -2171,7 +2186,13 @@ Floats accuracyInputs(std::string_view name)
         addGrid(data, 0.99, 1.01, 40'000);
         addGrid(data, 0.5, 2.0, 40'000);
     }
-    else if (name == "sin" || name == "cos" || name == "fastSin"
+    else if (name == "atan")
+    {
+        addEveryBinade(data, 100'000);
+        addGrid(data, -3.0, 3.0, 60'000);
+        addGrid(data, 0.99, 1.02, 40'000);
+    }
+    else if (name == "sin" || name == "cos" || name == "tan" || name == "fastSin"
              || name == "fastCos")
     {
         addRandom(data, -65536.0, 65536.0, 100'000);
@@ -2321,6 +2342,8 @@ auto tAvx512MathMatchesScalar = test("ESIMD/avx512MathMatchesScalar") = []
     checkAgainst(&log10_scalar, &log10_avx512);
     checkAgainst(&sin_scalar, &sin_avx512);
     checkAgainst(&cos_scalar, &cos_avx512);
+    checkAgainst(&tan_scalar, &tan_avx512);
+    checkAgainst(&atan_scalar, &atan_avx512);
     checkAgainst(&tanh_scalar, &tanh_avx512);
     checkAgainst(&fastSin_scalar, &fastSin_avx512);
     checkAgainst(&fastCos_scalar, &fastCos_avx512);
@@ -2367,6 +2390,8 @@ auto tMathOracleMatchesRecordedBits =
                                                      0x1d7edc2a81096aa3ull,
                                                      0x8a424666c05d52c1ull,
                                                      0xe3a2683965e079acull,
+                                                     0xf46a1796f7206f34ull,
+                                                     0x1fa8aa9698d4503cull,
                                                      0x56abf55924d86902ull,
                                                      0x2f3b821db7dc1013ull,
                                                      0xd924c6b208375e10ull};
@@ -2456,7 +2481,22 @@ auto tMathSpecialValues = test("ESIMD/mathSpecialValues") = []
                        {1e9f, 9.f},
                        {1e10f, 10.f}});
 
-    for (const auto& name: {"sin", "fastSin"})
+    checkSpecialCases(mathFunction(functions, "atan"),
+                      {{0.f, 0.f},
+                       {-0.f, -0.f},
+                       {0x1p-149f, 0x1p-149f},
+                       {-0x1.8p-130f, -0x1.8p-130f},
+                       {1.f, 0x1.921fb6p-1f},
+                       {-1.f, -0x1.921fb6p-1f},
+                       {std::numeric_limits<float>::max(), 0x1.921fb6p0f},
+                       {kInf, 0x1.921fb6p0f},
+                       {-kInf, -0x1.921fb6p0f},
+                       {kNaN, kNaN}});
+
+    checkSpecialCases(mathFunction(functions, "tan"),
+                      {{0x1p-149f, 0x1p-149f}, {-0x1.8p-130f, -0x1.8p-130f}});
+
+    for (const auto& name: {"sin", "tan", "fastSin"})
         checkSpecialCases(
             mathFunction(functions, name),
             {{0.f, 0.f}, {-0.f, -0.f}, {kInf, kNaN}, {-kInf, kNaN}, {kNaN, kNaN}});
@@ -2493,7 +2533,7 @@ auto tMathPassesNaNThrough = test("ESIMD/mathPassesNaNThrough") = []
 };
 
 // Past the documented full-accuracy range sin and cos degrade, but never
-// leave [-1, 1]; past 2^22 they are not reduced at all.
+// leave [-1, 1]; past 2^22 they and tan are not reduced at all.
 auto tSinCosStayBoundedBeyondTheirRange =
     test("ESIMD/sinCosStayBoundedBeyondTheirRange") = []
 {
@@ -2510,8 +2550,8 @@ auto tSinCosStayBoundedBeyondTheirRange =
     }
 
     const auto huge = Floats {0x1p23f, -1e30f, 3e38f};
-    for (auto sine: EA::Array<MathFn, 2> {&esimd::sin, &esimd::fastSin})
-        for (auto y: run(sine, huge))
+    for (auto fn: EA::Array<MathFn, 3> {&esimd::sin, &esimd::tan, &esimd::fastSin})
+        for (auto y: run(fn, huge))
             check(y == 0.f);
     for (auto cosine: EA::Array<MathFn, 2> {&esimd::cos, &esimd::fastCos})
         for (auto y: run(cosine, huge))
@@ -2575,6 +2615,12 @@ auto tOpsSinInPlace = test("ESIMD/opsSinInPlace") = []
 auto tOpsCosInPlace = test("ESIMD/opsCosInPlace") = []
 { checkInPlaceHelper([](Floats& v) { esimd::cos(v); }, &esimd::cos); };
 
+auto tOpsTanInPlace = test("ESIMD/opsTanInPlace") = []
+{ checkInPlaceHelper([](Floats& v) { esimd::tan(v); }, &esimd::tan); };
+
+auto tOpsAtanInPlace = test("ESIMD/opsAtanInPlace") = []
+{ checkInPlaceHelper([](Floats& v) { esimd::atan(v); }, &esimd::atan); };
+
 auto tOpsTanhInPlace = test("ESIMD/opsTanhInPlace") = []
 { checkInPlaceHelper([](Floats& v) { esimd::tanh(v); }, &esimd::tanh); };
 
@@ -2602,81 +2648,147 @@ auto tOpsMathHelpersAcceptSpans = test("ESIMD/opsMathHelpersAcceptSpans") = []
     check(fixed[0] == 0.f && fixed[1] == 1.f && fixed[2] == 2.f && fixed[3] == 3.f);
 };
 
-// --- pow ---
+// --- pow and atan2 ---
 
 namespace
 {
-using PowFn = void (*)(const float*, const float*, float*, int);
+using PairFn = void (*)(const float*, const float*, float*, int);
 
-// The ULP bound ESIMD.h documents for pow.
+// The ULP bounds ESIMD.h documents.
 constexpr auto kPowUlpBound = 0.55;
+constexpr auto kAtan2UlpBound = 1.8;
+
+struct PairBackends
+{
+    void add(PairFn powFn, PairFn atan2Fn)
+    {
+        pow.add(powFn);
+        atan2.add(atan2Fn);
+    }
+
+    EA::Vector<PairFn> pow = {};
+    EA::Vector<PairFn> atan2 = {};
+};
 
 // Every backend the running CPU can execute, the scalar oracle first and the
 // dispatched entry point last.
-EA::Vector<PowFn> powBackends()
+PairBackends pairBackends()
 {
     using namespace esimd::backends;
 
-    auto backends = EA::Vector<PowFn> {&pow_scalar};
+    auto backends = PairBackends {};
+    backends.add(&pow_scalar, &atan2_scalar);
 #if defined(__x86_64__) || defined(_M_X64)
-    backends.add(&pow_sse2);
+    backends.add(&pow_sse2, &atan2_sse2);
 #if defined(ESIMD_HAS_AVX2)
     if (esimd::tests::canTestAvx2())
-        backends.add(&pow_avx2);
+        backends.add(&pow_avx2, &atan2_avx2);
 #endif
 #if defined(ESIMD_HAS_AVX512)
     if (esimd::tests::canTestAvx512())
-        backends.add(&pow_avx512);
+        backends.add(&pow_avx512, &atan2_avx512);
 #endif
 #elif defined(__aarch64__) || defined(_M_ARM64)
-    backends.add(&pow_neon);
+    backends.add(&pow_neon, &atan2_neon);
 #elif defined(__wasm_simd128__)
-    backends.add(&pow_wasm);
+    backends.add(&pow_wasm, &atan2_wasm);
 #endif
-    backends.add(&esimd::pow);
+    backends.add(&esimd::pow, &esimd::atan2);
     return backends;
 }
 
-struct PowInputs
+EA::Vector<PairFn> powBackends()
 {
-    void add(float base, float exponent)
+    return pairBackends().pow;
+}
+
+EA::Vector<PairFn> atan2Backends()
+{
+    return pairBackends().atan2;
+}
+
+struct PairInputs
+{
+    void add(float a, float b)
     {
-        bases.add(base);
-        exponents.add(exponent);
+        first.add(a);
+        second.add(b);
     }
 
-    Floats bases = {};
-    Floats exponents = {};
+    Floats first = {};
+    Floats second = {};
 };
 
-Floats runPow(PowFn fn, const PowInputs& in)
+Floats runPairs(PairFn fn, const PairInputs& in)
 {
-    auto out = Floats(in.bases.size());
-    fn(in.bases.data(), in.exponents.data(), out.data(), out.size());
+    auto out = Floats(in.first.size());
+    fn(in.first.data(), in.second.data(), out.data(), out.size());
     return out;
+}
+
+void checkBackendsMatchFirst(const EA::Vector<PairFn>& backends,
+                             const PairInputs& in)
+{
+    const auto oracle = runPairs(backends[0], in);
+    for (auto backend: backends)
+        check(sameBits(runPairs(backend, in), oracle));
+}
+
+void checkInPlace(const EA::Vector<PairFn>& backends, const PairInputs& in)
+{
+    for (auto backend: backends)
+    {
+        const auto expected = runPairs(backend, in);
+
+        auto first = in.first;
+        backend(first.data(), in.second.data(), first.data(), first.size());
+        check(sameBits(first, expected));
+
+        auto second = in.second;
+        backend(in.first.data(), second.data(), second.data(), second.size());
+        check(sameBits(second, expected));
+    }
+}
+
+// Of two NaNs the first input is the one returned.
+void checkPassesNaNThrough(const EA::Vector<PairFn>& backends)
+{
+    auto nans = Floats(19);
+    for (int i = 0; i < nans.size(); ++i)
+        nans[i] = std::bit_cast<float>(0x7FC00000u + static_cast<std::uint32_t>(i));
+
+    const auto numbers = filledFloats(19, 2.f);
+    const auto otherNans = filledFloats(19, std::bit_cast<float>(0xFFC12345u));
+
+    for (auto backend: backends)
+    {
+        check(sameBits(runPairs(backend, {nans, numbers}), nans));
+        check(sameBits(runPairs(backend, {numbers, nans}), nans));
+        check(sameBits(runPairs(backend, {nans, otherNans}), nans));
+    }
 }
 
 // Arbitrary bit patterns and moderate values, as mathInputs gives. Half the
 // exponents are whole, so that negative bases have results too.
-PowInputs powInputs(int count)
+PairInputs powInputs(int count)
 {
-    auto in = PowInputs {mathInputs(count), mathInputs(count, 54321u)};
+    auto in = PairInputs {mathInputs(count), mathInputs(count, 54321u)};
     for (int i = 0; i < count; i += 4)
         for (int j = i; j < std::min(i + 2, count); ++j)
-            in.exponents[j] = std::trunc(in.exponents[j]);
+            in.second[j] = std::trunc(in.second[j]);
     return in;
 }
 
 // The exponents that take any base to every size of result, infinite and
 // subnormal ones included; bases beside 1, where the exponents are large; and
 // both signs of base with whole exponents.
-PowInputs powAccuracyInputs()
+PairInputs powAccuracyInputs()
 {
     auto bits = BitSource {99u};
     const auto uniform = [&](double low, double high)
     { return low + (high - low) * (bits.next() * 0x1p-32); };
 
-    auto in = PowInputs {};
+    auto in = PairInputs {};
     for (int k = 0; k < 300'000; ++k)
     {
         const auto base = std::bit_cast<float>(1u + bits.next() % 0x7F7FFFFFu);
@@ -2716,14 +2828,14 @@ bool powFlushed(float got, double exact)
            && std::signbit(got) == std::signbit(exact);
 }
 
-struct PowCase
+struct PairCase
 {
-    float base;
-    float exponent;
+    float first;
+    float second;
     float expected;
 };
 
-bool samePowResult(float got, float expected)
+bool sameResult(float got, float expected)
 {
     if (std::isnan(expected))
         return std::isnan(got);
@@ -2731,17 +2843,17 @@ bool samePowResult(float got, float expected)
            == std::bit_cast<std::uint32_t>(expected);
 }
 
-void checkPowCase(PowFn fn, const PowCase& c)
+void checkPairCase(PairFn fn, const PairCase& c)
 {
     const auto in =
-        PowInputs {filledFloats(19, c.base), filledFloats(19, c.exponent)};
-    for (auto y: runPow(fn, in))
-        check(samePowResult(y, c.expected));
+        PairInputs {filledFloats(19, c.first), filledFloats(19, c.second)};
+    for (auto y: runPairs(fn, in))
+        check(sameResult(y, c.expected));
 }
 
 // Zeros, subnormals, infinities, NaNs, whole and fractional values of both
 // signs, and the largest odd float and its even neighbours.
-Floats powSpecialValues()
+Floats pairSpecialValues()
 {
     auto values = Floats {};
     for (auto magnitude: {0.f,
@@ -2775,29 +2887,23 @@ Floats powSpecialValues()
 
 auto tEveryPowBackendMatchesScalar = test("ESIMD/everyPowBackendMatchesScalar") = []
 {
-    const auto checkInputs = [](const PowInputs& in)
-    {
-        const auto oracle = runPow(&esimd::backends::pow_scalar, in);
-        for (auto backend: powBackends())
-            check(sameBits(runPow(backend, in), oracle));
-    };
-
+    const auto backends = powBackends();
     for (int count = 0; count < 64; ++count)
-        checkInputs(powInputs(count));
-    checkInputs(powInputs(100'003));
-    checkInputs(powAccuracyInputs());
+        checkBackendsMatchFirst(backends, powInputs(count));
+    checkBackendsMatchFirst(backends, powInputs(100'003));
+    checkBackendsMatchFirst(backends, powAccuracyInputs());
 };
 
 auto tPowAccuracyWithinDocumentedBound =
     test("ESIMD/powAccuracyWithinDocumentedBound") = []
 {
     const auto in = powAccuracyInputs();
-    const auto out = runPow(&esimd::pow, in);
+    const auto out = runPairs(&esimd::pow, in);
 
     auto worst = 0.0;
     for (int i = 0; i < out.size(); ++i)
     {
-        const auto exact = exactPow(in.bases[i], in.exponents[i]);
+        const auto exact = exactPow(in.first[i], in.second[i]);
         if (!powOverflowed(out[i], exact) && !powFlushed(out[i], exact))
             worst = std::max(worst, ulpError(out[i], exact));
     }
@@ -2806,85 +2912,85 @@ auto tPowAccuracyWithinDocumentedBound =
 
 auto tPowSpecialValues = test("ESIMD/powSpecialValues") = []
 {
-    const PowCase cases[] = {{kNaN, 0.f, 1.f},
-                             {kNaN, -0.f, 1.f},
-                             {0.f, 0.f, 1.f},
-                             {-kInf, 0.f, 1.f},
-                             {1.f, kNaN, 1.f},
-                             {1.f, -kInf, 1.f},
-                             {-1.f, kInf, 1.f},
-                             {-1.f, -kInf, 1.f},
-                             {-1.f, 0x1.fffffep23f, -1.f},
-                             {-1.f, 0x1p24f, 1.f},
-                             {-1.f, 0.5f, kNaN},
-                             {-8.f, 1.f / 3.f, kNaN},
-                             {-0x1p-149f, 0.5f, kNaN},
-                             {-2.f, 3.f, -8.f},
-                             {-2.f, 2.f, 4.f},
-                             {-2.f, -3.f, -0.125f},
-                             {0.f, 3.f, 0.f},
-                             {-0.f, 3.f, -0.f},
-                             {-0.f, 2.f, 0.f},
-                             {-0.f, 0.5f, 0.f},
-                             {0.f, -3.f, kInf},
-                             {-0.f, -3.f, -kInf},
-                             {-0.f, -2.f, kInf},
-                             {-0.f, -0.5f, kInf},
-                             {0.f, -kInf, kInf},
-                             {0.f, kInf, 0.f},
-                             {0.5f, kInf, 0.f},
-                             {0.5f, -kInf, kInf},
-                             {2.f, kInf, kInf},
-                             {-2.f, kInf, kInf},
-                             {2.f, -kInf, 0.f},
-                             {kInf, 0.5f, kInf},
-                             {kInf, -0.5f, 0.f},
-                             {-kInf, 3.f, -kInf},
-                             {-kInf, 2.f, kInf},
-                             {-kInf, 0.5f, kInf},
-                             {-kInf, -3.f, -0.f},
-                             {-kInf, -2.f, 0.f},
-                             {kNaN, 1.f, kNaN},
-                             {2.f, kNaN, kNaN},
-                             {2.f, 127.f, 0x1p127f},
-                             {2.f, 128.f, kInf},
-                             {-2.f, 129.f, -kInf},
-                             {2.f, -126.f, kMinNormal},
-                             {0x1p-149f, -0.5f, 0x1.6a09e6p74f},
-                             {0x1p-148f, 0.5f, 0x1p-74f},
-                             {3.f, 13.f, 1594323.f},
-                             {10.f, 10.f, 1e10f},
-                             {25.f, 0.5f, 5.f},
-                             // Below FLT_MIN: flushed, keeping the sign.
-                             {2.f, -127.f, 0.f},
-                             {-2.f, -127.f, -0.f},
-                             {0x1p-149f, 1.f, 0.f},
-                             {2.f, -1000.f, 0.f}};
+    const PairCase cases[] = {{kNaN, 0.f, 1.f},
+                              {kNaN, -0.f, 1.f},
+                              {0.f, 0.f, 1.f},
+                              {-kInf, 0.f, 1.f},
+                              {1.f, kNaN, 1.f},
+                              {1.f, -kInf, 1.f},
+                              {-1.f, kInf, 1.f},
+                              {-1.f, -kInf, 1.f},
+                              {-1.f, 0x1.fffffep23f, -1.f},
+                              {-1.f, 0x1p24f, 1.f},
+                              {-1.f, 0.5f, kNaN},
+                              {-8.f, 1.f / 3.f, kNaN},
+                              {-0x1p-149f, 0.5f, kNaN},
+                              {-2.f, 3.f, -8.f},
+                              {-2.f, 2.f, 4.f},
+                              {-2.f, -3.f, -0.125f},
+                              {0.f, 3.f, 0.f},
+                              {-0.f, 3.f, -0.f},
+                              {-0.f, 2.f, 0.f},
+                              {-0.f, 0.5f, 0.f},
+                              {0.f, -3.f, kInf},
+                              {-0.f, -3.f, -kInf},
+                              {-0.f, -2.f, kInf},
+                              {-0.f, -0.5f, kInf},
+                              {0.f, -kInf, kInf},
+                              {0.f, kInf, 0.f},
+                              {0.5f, kInf, 0.f},
+                              {0.5f, -kInf, kInf},
+                              {2.f, kInf, kInf},
+                              {-2.f, kInf, kInf},
+                              {2.f, -kInf, 0.f},
+                              {kInf, 0.5f, kInf},
+                              {kInf, -0.5f, 0.f},
+                              {-kInf, 3.f, -kInf},
+                              {-kInf, 2.f, kInf},
+                              {-kInf, 0.5f, kInf},
+                              {-kInf, -3.f, -0.f},
+                              {-kInf, -2.f, 0.f},
+                              {kNaN, 1.f, kNaN},
+                              {2.f, kNaN, kNaN},
+                              {2.f, 127.f, 0x1p127f},
+                              {2.f, 128.f, kInf},
+                              {-2.f, 129.f, -kInf},
+                              {2.f, -126.f, kMinNormal},
+                              {0x1p-149f, -0.5f, 0x1.6a09e6p74f},
+                              {0x1p-148f, 0.5f, 0x1p-74f},
+                              {3.f, 13.f, 1594323.f},
+                              {10.f, 10.f, 1e10f},
+                              {25.f, 0.5f, 5.f},
+                              // Below FLT_MIN: flushed, keeping the sign.
+                              {2.f, -127.f, 0.f},
+                              {-2.f, -127.f, -0.f},
+                              {0x1p-149f, 1.f, 0.f},
+                              {2.f, -1000.f, 0.f}};
 
     for (auto backend: powBackends())
         for (const auto& c: cases)
-            checkPowCase(backend, c);
+            checkPairCase(backend, c);
 };
 
 // Every pair of special values, against the standard library's double pow
 // rounded to float.
 auto tPowSpecialPairsMatchStandard = test("ESIMD/powSpecialPairsMatchStandard") = []
 {
-    auto in = PowInputs {};
-    for (auto base: powSpecialValues())
-        for (auto exponent: powSpecialValues())
+    auto in = PairInputs {};
+    for (auto base: pairSpecialValues())
+        for (auto exponent: pairSpecialValues())
             in.add(base, exponent);
 
     for (auto backend: powBackends())
     {
-        const auto out = runPow(backend, in);
+        const auto out = runPairs(backend, in);
         for (int i = 0; i < out.size(); ++i)
         {
-            const auto exact = exactPow(in.bases[i], in.exponents[i]);
+            const auto exact = exactPow(in.first[i], in.second[i]);
             if (std::isnan(exact))
                 check(std::isnan(out[i]));
             else if (std::isinf(exact) || exact == 0.0)
-                check(samePowResult(out[i], static_cast<float>(exact)));
+                check(sameResult(out[i], static_cast<float>(exact)));
             else
                 check(powOverflowed(out[i], exact) || powFlushed(out[i], exact)
                       || ulpError(out[i], exact) <= kPowUlpBound);
@@ -2892,27 +2998,13 @@ auto tPowSpecialPairsMatchStandard = test("ESIMD/powSpecialPairsMatchStandard") 
     }
 };
 
-auto tPowPassesNaNThrough = test("ESIMD/powPassesNaNThrough") = []
-{
-    auto nans = Floats(19);
-    for (int i = 0; i < nans.size(); ++i)
-        nans[i] = std::bit_cast<float>(0x7FC00000u + static_cast<std::uint32_t>(i));
-
-    const auto numbers = filledFloats(19, 2.f);
-    const auto otherNans = filledFloats(19, std::bit_cast<float>(0xFFC12345u));
-
-    for (auto backend: powBackends())
-    {
-        check(sameBits(runPow(backend, {nans, numbers}), nans));
-        check(sameBits(runPow(backend, {numbers, nans}), nans));
-        check(sameBits(runPow(backend, {nans, otherNans}), nans));
-    }
-};
+auto tPowPassesNaNThrough =
+    test("ESIMD/powPassesNaNThrough") = [] { checkPassesNaNThrough(powBackends()); };
 
 // Recorded on arm64, as in mathOracleMatchesRecordedBits.
 auto tPowOracleMatchesRecordedBits = test("ESIMD/powOracleMatchesRecordedBits") = []
 {
-    const auto out = runPow(&esimd::backends::pow_scalar, powInputs(4096));
+    const auto out = runPairs(&esimd::backends::pow_scalar, powInputs(4096));
     check(hashOf(out) == 0x29e314816c56254eull);
 };
 
@@ -2920,23 +3012,191 @@ auto tPowInPlaceMatchesSeparateOutput =
     test("ESIMD/powInPlaceMatchesSeparateOutput") = []
 {
     const auto in = powInputs(1001);
-    for (auto backend: powBackends())
+    checkInPlace(powBackends(), in);
+
+    auto buffer = in.first;
+    esimd::pow(buffer, in.second);
+    check(sameBits(buffer, runPairs(&esimd::pow, in)));
+};
+
+namespace
+{
+double exactAtan2(float y, float x)
+{
+    return std::atan2(static_cast<double>(y), static_cast<double>(x));
+}
+
+PairInputs atan2Inputs(int count)
+{
+    return {mathInputs(count), mathInputs(count, 54321u)};
+}
+
+// Points whose coordinates are of any size, finite; quotients of every size down
+// to the subnormal ones; both sides of the diagonals, where the coordinates swap
+// roles; and small whole coordinates.
+PairInputs atan2AccuracyInputs()
+{
+    auto bits = BitSource {99u};
+    const auto finite = [&]
     {
-        const auto expected = runPow(backend, in);
+        const auto pattern = bits.next();
+        const auto magnitude =
+            std::bit_cast<float>((pattern & 0x7FFFFFFFu) % 0x7F800000u);
+        return pattern >> 31 ? -magnitude : magnitude;
+    };
+    const auto uniform = [&](double low, double high)
+    { return low + (high - low) * (bits.next() * 0x1p-32); };
 
-        auto bases = in.bases;
-        backend(bases.data(), in.exponents.data(), bases.data(), bases.size());
-        check(sameBits(bases, expected));
-
-        auto exponents = in.exponents;
-        backend(
-            in.bases.data(), exponents.data(), exponents.data(), exponents.size());
-        check(sameBits(exponents, expected));
+    auto in = PairInputs {};
+    for (int k = 0; k < 200'000; ++k)
+        in.add(finite(), finite());
+    for (int k = 0; k < 200'000; ++k)
+    {
+        const auto x = std::exp2(uniform(0.0, 127.0));
+        in.add(static_cast<float>(x * std::exp2(uniform(-148.0, 0.0))),
+               static_cast<float>(x));
     }
+    for (int k = 0; k < 200'000; ++k)
+        in.add(static_cast<float>(uniform(-4.0, 4.0)),
+               static_cast<float>(uniform(-4.0, 4.0)));
+    for (int k = 0; k < 100'000; ++k)
+    {
+        const auto x = static_cast<float>(uniform(-4.0, 4.0));
+        in.add(static_cast<float>(x * uniform(0.9999, 1.0001)), x);
+        in.add(static_cast<float>(-x * uniform(0.9999, 1.0001)), x);
+    }
+    for (int y = -200; y <= 200; ++y)
+        for (int x = -200; x <= 200; ++x)
+            in.add(static_cast<float>(y), static_cast<float>(x));
+    return in;
+}
+} // namespace
 
-    auto buffer = in.bases;
-    esimd::pow(buffer, in.exponents);
-    check(sameBits(buffer, runPow(&esimd::pow, in)));
+auto tEveryAtan2BackendMatchesScalar =
+    test("ESIMD/everyAtan2BackendMatchesScalar") = []
+{
+    const auto backends = atan2Backends();
+    for (int count = 0; count < 64; ++count)
+        checkBackendsMatchFirst(backends, atan2Inputs(count));
+    checkBackendsMatchFirst(backends, atan2Inputs(100'003));
+    checkBackendsMatchFirst(backends, atan2AccuracyInputs());
+};
+
+auto tAtan2AccuracyWithinDocumentedBound =
+    test("ESIMD/atan2AccuracyWithinDocumentedBound") = []
+{
+    const auto in = atan2AccuracyInputs();
+    const auto out = runPairs(&esimd::atan2, in);
+
+    auto worst = 0.0;
+    for (int i = 0; i < out.size(); ++i)
+        worst =
+            std::max(worst, ulpError(out[i], exactAtan2(in.first[i], in.second[i])));
+    check(worst <= kAtan2UlpBound);
+};
+
+auto tAtan2SpecialValues = test("ESIMD/atan2SpecialValues") = []
+{
+    constexpr auto pi = 0x1.921fb6p1f;
+    constexpr auto halfPi = 0x1.921fb6p0f;
+    constexpr auto quarterPi = 0x1.921fb6p-1f;
+    constexpr auto threeQuarterPi = 0x1.2d97c8p1f;
+    constexpr auto largest = std::numeric_limits<float>::max();
+    constexpr auto smallest = 0x1p-149f;
+
+    const PairCase cases[] = {{0.f, 0.f, 0.f},
+                              {-0.f, 0.f, -0.f},
+                              {0.f, -0.f, pi},
+                              {-0.f, -0.f, -pi},
+                              {0.f, 2.f, 0.f},
+                              {-0.f, 2.f, -0.f},
+                              {0.f, -2.f, pi},
+                              {-0.f, -2.f, -pi},
+                              {2.f, 0.f, halfPi},
+                              {2.f, -0.f, halfPi},
+                              {-2.f, 0.f, -halfPi},
+                              {-2.f, -0.f, -halfPi},
+                              {2.f, kInf, 0.f},
+                              {-2.f, kInf, -0.f},
+                              {2.f, -kInf, pi},
+                              {-2.f, -kInf, -pi},
+                              {0.f, -kInf, pi},
+                              {kInf, 2.f, halfPi},
+                              {kInf, -0.f, halfPi},
+                              {-kInf, 2.f, -halfPi},
+                              {kInf, kInf, quarterPi},
+                              {-kInf, kInf, -quarterPi},
+                              {kInf, -kInf, threeQuarterPi},
+                              {-kInf, -kInf, -threeQuarterPi},
+                              {3.f, 3.f, quarterPi},
+                              {3.f, -3.f, threeQuarterPi},
+                              {-3.f, 3.f, -quarterPi},
+                              {-3.f, -3.f, -threeQuarterPi},
+                              {smallest, smallest, quarterPi},
+                              {largest, -largest, threeQuarterPi},
+                              // y / x overflows.
+                              {largest, smallest, halfPi},
+                              {-largest, -0.5f, -halfPi},
+                              // y / x underflows, to 0 and to a subnormal.
+                              {smallest, largest, 0.f},
+                              {-smallest, largest, -0.f},
+                              {smallest, -largest, pi},
+                              {kMinNormal, 4.f, 0x1p-128f},
+                              {-smallest, 1.f, -smallest},
+                              {kNaN, 1.f, kNaN},
+                              {1.f, kNaN, kNaN},
+                              {kNaN, kInf, kNaN},
+                              {0.f, kNaN, kNaN}};
+
+    for (auto backend: atan2Backends())
+        for (const auto& c: cases)
+            checkPairCase(backend, c);
+};
+
+// Every pair of special values, against the standard library's double atan2.
+auto tAtan2SpecialPairsMatchStandard =
+    test("ESIMD/atan2SpecialPairsMatchStandard") = []
+{
+    auto in = PairInputs {};
+    for (auto y: pairSpecialValues())
+        for (auto x: pairSpecialValues())
+            in.add(y, x);
+
+    for (auto backend: atan2Backends())
+    {
+        const auto out = runPairs(backend, in);
+        for (int i = 0; i < out.size(); ++i)
+        {
+            const auto exact = exactAtan2(in.first[i], in.second[i]);
+            if (std::isnan(exact))
+                check(std::isnan(out[i]));
+            else
+                check(ulpError(out[i], exact) <= kAtan2UlpBound
+                      && std::signbit(out[i]) == std::signbit(exact));
+        }
+    }
+};
+
+auto tAtan2PassesNaNThrough = test("ESIMD/atan2PassesNaNThrough") = []
+{ checkPassesNaNThrough(atan2Backends()); };
+
+// Recorded on arm64, as in mathOracleMatchesRecordedBits.
+auto tAtan2OracleMatchesRecordedBits =
+    test("ESIMD/atan2OracleMatchesRecordedBits") = []
+{
+    const auto out = runPairs(&esimd::backends::atan2_scalar, atan2Inputs(4096));
+    check(hashOf(out) == 0x74ad72c00d6b7703ull);
+};
+
+auto tAtan2InPlaceMatchesSeparateOutput =
+    test("ESIMD/atan2InPlaceMatchesSeparateOutput") = []
+{
+    const auto in = atan2Inputs(1001);
+    checkInPlace(atan2Backends(), in);
+
+    auto buffer = in.first;
+    esimd::atan2(buffer, in.second);
+    check(sameBits(buffer, runPairs(&esimd::atan2, in)));
 };
 
 // The register-level type at whatever width this file is compiled for. Small

@@ -80,8 +80,8 @@ Two halves with opposite compilation rules, and the distinction is the point:
   `XorRepeatingKey.h` holds the byte masking: `U32` lanes, four vectors at a time,
   with the key read as one word in memory order so that it is right on either
   endianness. `FindByte.h` holds the byte scans and `Math.h` the elementwise math
-  functions (`exp`, `exp2`, `log`, `log2`, `log10`, `pow`, `sin`, `cos`, `tanh`,
-  and the less accurate `fastSin`, `fastCos`) over `F32`, with `F64` inside
+  functions (`exp`, `exp2`, `log`, `log2`, `log10`, `pow`, `sin`, `cos`, `tan`,
+  `atan`, `atan2`, `tanh`, and the less accurate `fastSin`, `fastCos`) over `F32`, with `F64` inside
   `log10` and `pow`.
 - `Tu/` — one translation unit per ISA, instantiating the kernels for its
   backend: `Scalar.cpp`, `Baseline.cpp` (SSE2 on x86-64, NEON on arm64,

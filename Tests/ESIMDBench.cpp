@@ -892,6 +892,14 @@ float stdCos(float x)
 {
     return std::cos(x);
 }
+float stdTan(float x)
+{
+    return std::tan(x);
+}
+float stdAtan(float x)
+{
+    return std::atan(x);
+}
 float stdTanh(float x)
 {
     return std::tanh(x);
@@ -902,20 +910,28 @@ using MathPairFn = void (*)(const float*, const float*, float*, int);
 
 constexpr auto mathCount = 4096;
 
-Floats makeExponents()
+Floats makeSecondInputs()
 {
-    auto exponents = Floats(mathCount);
+    auto inputs = Floats(mathCount);
     for (int i = 0; i < mathCount; ++i)
-        exponents[i] = static_cast<float>((i * 53) % 1000 - 500) * 0.008f;
-    return exponents;
+        inputs[i] = static_cast<float>((i * 53) % 1000 - 500) * 0.008f;
+    return inputs;
 }
 
-// pow as a function of its base alone, with exponents in [-4, 4).
+// pow or atan2 as a function of its first input alone, with the second in
+// [-4, 4).
 template <MathPairFn Fn>
-void withExponents(const float* a, float* out, int n)
+void withSecondInput(const float* a, float* out, int n)
 {
-    static const auto exponents = makeExponents();
-    Fn(a, exponents.data(), out, n);
+    static const auto second = makeSecondInputs();
+    Fn(a, second.data(), out, n);
+}
+
+void stdAtan2(const float* y, const float* x, float* out, int n)
+{
+    ESIMD_NO_VECTORIZE
+    for (int i = 0; i < n; ++i)
+        out[i] = std::atan2(y[i], x[i]);
 }
 
 void stdPow(const float* a, const float* b, float* out, int n)
@@ -947,8 +963,11 @@ EA::Vector<MathRow> mathRows()
                            "fastSin",
                            "cos",
                            "fastCos",
+                           "tan",
+                           "atan",
                            "tanh",
-                           "pow"};
+                           "pow",
+                           "atan2"};
     constexpr auto rowCount = static_cast<int>(std::size(names));
     const MathFn references[] = {&scalarMath<stdExp>,
                                  &scalarMath<stdExp2>,
@@ -959,8 +978,11 @@ EA::Vector<MathRow> mathRows()
                                  &scalarMath<stdSin>,
                                  &scalarMath<stdCos>,
                                  &scalarMath<stdCos>,
+                                 &scalarMath<stdTan>,
+                                 &scalarMath<stdAtan>,
                                  &scalarMath<stdTanh>,
-                                 &withExponents<stdPow>};
+                                 &withSecondInput<stdPow>,
+                                 &withSecondInput<stdAtan2>};
     const MathFn scalars[] = {&exp_scalar,
                               &exp2_scalar,
                               &log_scalar,
@@ -970,8 +992,11 @@ EA::Vector<MathRow> mathRows()
                               &fastSin_scalar,
                               &cos_scalar,
                               &fastCos_scalar,
+                              &tan_scalar,
+                              &atan_scalar,
                               &tanh_scalar,
-                              &withExponents<pow_scalar>};
+                              &withSecondInput<pow_scalar>,
+                              &withSecondInput<atan2_scalar>};
 #if defined(__x86_64__) || defined(_M_X64)
     const MathFn baselines[] = {&exp_sse2,
                                 &exp2_sse2,
@@ -982,8 +1007,11 @@ EA::Vector<MathRow> mathRows()
                                 &fastSin_sse2,
                                 &cos_sse2,
                                 &fastCos_sse2,
+                                &tan_sse2,
+                                &atan_sse2,
                                 &tanh_sse2,
-                                &withExponents<pow_sse2>};
+                                &withSecondInput<pow_sse2>,
+                                &withSecondInput<atan2_sse2>};
 #elif defined(__aarch64__) || defined(_M_ARM64)
     const MathFn baselines[] = {&exp_neon,
                                 &exp2_neon,
@@ -994,8 +1022,11 @@ EA::Vector<MathRow> mathRows()
                                 &fastSin_neon,
                                 &cos_neon,
                                 &fastCos_neon,
+                                &tan_neon,
+                                &atan_neon,
                                 &tanh_neon,
-                                &withExponents<pow_neon>};
+                                &withSecondInput<pow_neon>,
+                                &withSecondInput<atan2_neon>};
 #elif defined(__wasm_simd128__)
     const MathFn baselines[] = {&exp_wasm,
                                 &exp2_wasm,
@@ -1006,8 +1037,11 @@ EA::Vector<MathRow> mathRows()
                                 &fastSin_wasm,
                                 &cos_wasm,
                                 &fastCos_wasm,
+                                &tan_wasm,
+                                &atan_wasm,
                                 &tanh_wasm,
-                                &withExponents<pow_wasm>};
+                                &withSecondInput<pow_wasm>,
+                                &withSecondInput<atan2_wasm>};
 #else
     const auto& baselines = scalars;
 #endif
@@ -1024,8 +1058,11 @@ EA::Vector<MathRow> mathRows()
                                     &fastSin_avx2,
                                     &cos_avx2,
                                     &fastCos_avx2,
+                                    &tan_avx2,
+                                    &atan_avx2,
                                     &tanh_avx2,
-                                    &withExponents<pow_avx2>};
+                                    &withSecondInput<pow_avx2>,
+                                    &withSecondInput<atan2_avx2>};
         std::copy(std::begin(available), std::end(available), avx2);
     }
 #endif
@@ -1042,8 +1079,11 @@ EA::Vector<MathRow> mathRows()
                                     &fastSin_avx512,
                                     &cos_avx512,
                                     &fastCos_avx512,
+                                    &tan_avx512,
+                                    &atan_avx512,
                                     &tanh_avx512,
-                                    &withExponents<pow_avx512>};
+                                    &withSecondInput<pow_avx512>,
+                                    &withSecondInput<atan2_avx512>};
         std::copy(std::begin(available), std::end(available), avx512);
     }
 #endif

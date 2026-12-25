@@ -80,6 +80,30 @@ void cos_avx512(const float* a, float* out, int count)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
 #endif
+void tan_avx512(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tan, backend::Avx512>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
+#endif
+void atan_avx512(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Atan, backend::Avx512>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
+#endif
+void atan2_avx512(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Atan2, backend::Avx512>(a, b, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
+#endif
 void tanh_avx512(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Tanh, backend::Avx512>(a, out, count);

@@ -15,7 +15,7 @@ sizes — and the dispatched entry
 points against the oracle again. `xorRepeatingKey` is checked on every backend
 against a plain loop, for every length up to 300 and one large one, at unaligned
 offsets, in place and separate, with guard bytes around the output. An AVX2 case self-skips on a CPU or in a build without it, and
-so does `ESIMD/avx512MathMatchesScalar`, which checks the ten one-input
+so does `ESIMD/avx512MathMatchesScalar`, which checks the twelve one-input
 AVX-512 math functions. A skipped case still counts as passed, but `Tests/IsaTiers.h`, which
 every such case goes through, prints one line per tier and process, such as
 `AVX-512 tests skipped: this CPU lacks it` or `AVX2 tests skipped: not compiled
@@ -27,11 +27,12 @@ made-up feature sets, so it runs on every machine.
 `ESIMD/mathAccuracyWithinDocumentedBound` samples each function's range against
 double precision. `fastSin` and `fastCos` also have an absolute bound there: a
 result inside it is not held to the ULP bound. The bounds in `ESIMD.h` come from
-a sweep over every float, so rerun one after changing a kernel. `pow` takes two
-inputs, so it has tests of its own (`ESIMD/pow*` and
-`ESIMD/everyPowBackendMatchesScalar`): the same checks, over random pairs aimed at
-every size of result, and every pair of a list of special values against the
-standard library. Its bound comes from 2.4 billion random pairs.
+a sweep over every float, so rerun one after changing a kernel. `pow` and `atan2`
+take two inputs, so they have tests of their own (`ESIMD/pow*`, `ESIMD/atan2*`,
+`ESIMD/everyPowBackendMatchesScalar` and `ESIMD/everyAtan2BackendMatchesScalar`):
+the same checks, over random pairs aimed at every size of result, and every pair of
+a list of special values against the standard library. Their bounds come from 2.4
+billion random pairs each.
 `ESIMD/arrayOpsInPlaceMatchSeparateOutput` runs every float-array primitive with
 each choice of inputs that are also the output, and
 `ESIMD/arrayOpsPartialOverlapRunsInOrder` checks shifted overlaps against the

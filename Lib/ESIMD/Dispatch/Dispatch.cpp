@@ -227,10 +227,13 @@ struct MathBackend
     MathFn log10;
     MathFn sin;
     MathFn cos;
+    MathFn tan;
+    MathFn atan;
     MathFn tanh;
     MathFn fastSin;
     MathFn fastCos;
     MathPairFn pow;
+    MathPairFn atan2;
 };
 
 MathBackend pickMathBackend() noexcept
@@ -245,10 +248,13 @@ MathBackend pickMathBackend() noexcept
                 &backends::log10_avx512,
                 &backends::sin_avx512,
                 &backends::cos_avx512,
+                &backends::tan_avx512,
+                &backends::atan_avx512,
                 &backends::tanh_avx512,
                 &backends::fastSin_avx512,
                 &backends::fastCos_avx512,
-                &backends::pow_avx512};
+                &backends::pow_avx512,
+                &backends::atan2_avx512};
 #endif
 #if defined(ESIMD_HAS_AVX2)
     if (cpu::hasAvx2Fma())
@@ -259,10 +265,13 @@ MathBackend pickMathBackend() noexcept
                 &backends::log10_avx2,
                 &backends::sin_avx2,
                 &backends::cos_avx2,
+                &backends::tan_avx2,
+                &backends::atan_avx2,
                 &backends::tanh_avx2,
                 &backends::fastSin_avx2,
                 &backends::fastCos_avx2,
-                &backends::pow_avx2};
+                &backends::pow_avx2,
+                &backends::atan2_avx2};
 #endif
     return {&backends::exp_sse2,
             &backends::exp2_sse2,
@@ -271,10 +280,13 @@ MathBackend pickMathBackend() noexcept
             &backends::log10_sse2,
             &backends::sin_sse2,
             &backends::cos_sse2,
+            &backends::tan_sse2,
+            &backends::atan_sse2,
             &backends::tanh_sse2,
             &backends::fastSin_sse2,
             &backends::fastCos_sse2,
-            &backends::pow_sse2};
+            &backends::pow_sse2,
+            &backends::atan2_sse2};
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return {&backends::exp_neon,
             &backends::exp2_neon,
@@ -283,10 +295,13 @@ MathBackend pickMathBackend() noexcept
             &backends::log10_neon,
             &backends::sin_neon,
             &backends::cos_neon,
+            &backends::tan_neon,
+            &backends::atan_neon,
             &backends::tanh_neon,
             &backends::fastSin_neon,
             &backends::fastCos_neon,
-            &backends::pow_neon};
+            &backends::pow_neon,
+            &backends::atan2_neon};
 #elif defined(__wasm_simd128__)
     return {&backends::exp_wasm,
             &backends::exp2_wasm,
@@ -295,10 +310,13 @@ MathBackend pickMathBackend() noexcept
             &backends::log10_wasm,
             &backends::sin_wasm,
             &backends::cos_wasm,
+            &backends::tan_wasm,
+            &backends::atan_wasm,
             &backends::tanh_wasm,
             &backends::fastSin_wasm,
             &backends::fastCos_wasm,
-            &backends::pow_wasm};
+            &backends::pow_wasm,
+            &backends::atan2_wasm};
 #else
     return {&backends::exp_scalar,
             &backends::exp2_scalar,
@@ -307,10 +325,13 @@ MathBackend pickMathBackend() noexcept
             &backends::log10_scalar,
             &backends::sin_scalar,
             &backends::cos_scalar,
+            &backends::tan_scalar,
+            &backends::atan_scalar,
             &backends::tanh_scalar,
             &backends::fastSin_scalar,
             &backends::fastCos_scalar,
-            &backends::pow_scalar};
+            &backends::pow_scalar,
+            &backends::atan2_scalar};
 #endif
 }
 
@@ -510,6 +531,21 @@ void sin(const float* a, float* out, int count)
 void cos(const float* a, float* out, int count)
 {
     mathBackend().cos(a, out, count);
+}
+
+void tan(const float* a, float* out, int count)
+{
+    mathBackend().tan(a, out, count);
+}
+
+void atan(const float* a, float* out, int count)
+{
+    mathBackend().atan(a, out, count);
+}
+
+void atan2(const float* y, const float* x, float* out, int count)
+{
+    mathBackend().atan2(y, x, out, count);
 }
 
 void tanh(const float* a, float* out, int count)

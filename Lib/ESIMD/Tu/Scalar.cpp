@@ -141,6 +141,21 @@ void cos_scalar(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Cos, backend::Scalar>(a, out, count);
 }
 
+void tan_scalar(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tan, backend::Scalar>(a, out, count);
+}
+
+void atan_scalar(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Atan, backend::Scalar>(a, out, count);
+}
+
+void atan2_scalar(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Atan2, backend::Scalar>(a, b, out, count);
+}
+
 void tanh_scalar(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Tanh, backend::Scalar>(a, out, count);

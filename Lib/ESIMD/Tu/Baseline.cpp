@@ -147,6 +147,21 @@ void cos_sse2(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Cos, backend::Sse2>(a, out, count);
 }
 
+void tan_sse2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tan, backend::Sse2>(a, out, count);
+}
+
+void atan_sse2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Atan, backend::Sse2>(a, out, count);
+}
+
+void atan2_sse2(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Atan2, backend::Sse2>(a, b, out, count);
+}
+
 void tanh_sse2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Tanh, backend::Sse2>(a, out, count);
@@ -296,6 +311,21 @@ void cos_neon(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Cos, backend::Neon>(a, out, count);
 }
 
+void tan_neon(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tan, backend::Neon>(a, out, count);
+}
+
+void atan_neon(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Atan, backend::Neon>(a, out, count);
+}
+
+void atan2_neon(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Atan2, backend::Neon>(a, b, out, count);
+}
+
 void tanh_neon(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Tanh, backend::Neon>(a, out, count);
@@ -443,6 +473,21 @@ void sin_wasm(const float* a, float* out, int count)
 void cos_wasm(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Cos, backend::Wasm>(a, out, count);
+}
+
+void tan_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tan, backend::Wasm>(a, out, count);
+}
+
+void atan_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Atan, backend::Wasm>(a, out, count);
+}
+
+void atan2_wasm(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Atan2, backend::Wasm>(a, b, out, count);
 }
 
 void tanh_wasm(const float* a, float* out, int count)
