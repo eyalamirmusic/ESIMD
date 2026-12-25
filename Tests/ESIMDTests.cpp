@@ -66,6 +66,49 @@ void checkSwapAgainstScalar(SwapFn fn)
     }
 }
 
+void checkSwapInPlaceAgainstScalar(SwapFn fn)
+{
+    for (auto count: kSwapSizes)
+    {
+        const auto in = makePixels(count);
+        auto buffer = in;
+        auto oracle = Pixels(in.size());
+        fn(buffer.data(), buffer.data(), count);
+        esimd::backends::swapRedBlue_scalar(in.data(), oracle.data(), count);
+        check(buffer == oracle);
+    }
+}
+
+// Extra bytes at the end of each source row: tightly packed, not a whole number
+// of pixels, one pixel, and more than a lane.
+constexpr int kRowPaddings[] = {0, 3, 4, 64};
+
+Pixels makePaddedFrame(int bytesPerRow, int height)
+{
+    auto data = Pixels(bytesPerRow * height);
+    for (int i = 0; i < data.size(); ++i)
+        data[i] = static_cast<std::uint8_t>((i * 37 + 11) & 0xFF);
+    return data;
+}
+
+Pixels bgraToRgbaReference(const Pixels& src, int bytesPerRow, int width, int height)
+{
+    auto out = Pixels(width * height * 4);
+    for (int y = 0; y < height; ++y)
+    {
+        for (int x = 0; x < width; ++x)
+        {
+            const auto from = y * bytesPerRow + x * 4;
+            const auto to = (y * width + x) * 4;
+            out[to + 0] = src[from + 2];
+            out[to + 1] = src[from + 1];
+            out[to + 2] = src[from + 0];
+            out[to + 3] = src[from + 3];
+        }
+    }
+    return out;
+}
+
 struct ResizeCase
 {
     int srcW, srcH, dstW, dstH;
@@ -114,6 +157,45 @@ void checkResizeAgainstScalar(ResizeFn fn)
         check(got == oracle);
     }
 }
+
+struct CropCase
+{
+    int srcW, srcH, x, y, width, height;
+};
+
+// The whole image, an interior crop, a crop touching each edge, one-pixel-wide
+// and one-pixel-high crops, and a single-pixel source.
+constexpr CropCase kCropCases[] = {
+    {16, 9, 0, 0, 16, 9},
+    {16, 9, 3, 2, 7, 5},
+    {16, 9, 0, 2, 5, 4},
+    {16, 9, 11, 2, 5, 4},
+    {16, 9, 4, 0, 6, 3},
+    {16, 9, 4, 6, 6, 3},
+    {17, 13, 0, 0, 1, 13},
+    {17, 13, 8, 3, 1, 6},
+    {17, 13, 16, 0, 1, 13},
+    {17, 13, 0, 12, 17, 1},
+    {1, 7, 0, 1, 1, 5},
+    {1, 1, 0, 0, 1, 1},
+};
+
+Pixels mirroredCropReference(const Pixels& src, const CropCase& c)
+{
+    auto out = Pixels(c.width * c.height * 4);
+    for (int row = 0; row < c.height; ++row)
+    {
+        for (int column = 0; column < c.width; ++column)
+        {
+            const auto mirroredX = c.x + c.width - 1 - column;
+            const auto from = ((c.y + row) * c.srcW + mirroredX) * 4;
+            const auto to = (row * c.width + column) * 4;
+            for (int channel = 0; channel < 4; ++channel)
+                out[to + channel] = src[from + channel];
+        }
+    }
+    return out;
+}
 } // namespace
 
 auto tScalarSwapMatchesReference = test("ESIMD/scalarSwapMatchesReference") = []
@@ -156,13 +238,64 @@ auto tSwapDispatchMatchesScalar = test("ESIMD/swapDispatchMatchesScalar") = []
     check(got == oracle);
 };
 
-auto tSwapTwiceRestoresOriginal = test("ESIMD/swapTwiceRestoresOriginal") = []
+auto tScalarSwapInPlaceMatchesSeparateOutput =
+    test("ESIMD/scalarSwapInPlaceMatchesSeparateOutput") = []
+{ checkSwapInPlaceAgainstScalar(&esimd::backends::swapRedBlue_scalar); };
+
+auto tBaselineSwapInPlaceMatchesScalar =
+    test("ESIMD/baselineSwapInPlaceMatchesScalar") = []
 {
-    auto buffer = makePixels(123);
-    const auto original = buffer;
-    esimd::swapRedBlue(buffer.data(), buffer.data(), 123);
-    esimd::swapRedBlue(buffer.data(), buffer.data(), 123);
-    check(buffer == original);
+#if defined(__x86_64__) || defined(_M_X64)
+    checkSwapInPlaceAgainstScalar(&esimd::backends::swapRedBlue_sse2);
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    checkSwapInPlaceAgainstScalar(&esimd::backends::swapRedBlue_neon);
+#elif defined(__wasm_simd128__)
+    checkSwapInPlaceAgainstScalar(&esimd::backends::swapRedBlue_wasm);
+#endif
+};
+
+auto tAvx2SwapInPlaceMatchesScalar = test("ESIMD/avx2SwapInPlaceMatchesScalar") = []
+{
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+        checkSwapInPlaceAgainstScalar(&esimd::backends::swapRedBlue_avx2);
+#endif
+};
+
+auto tSwapDispatchInPlaceMatchesScalar =
+    test("ESIMD/swapDispatchInPlaceMatchesScalar") = []
+{ checkSwapInPlaceAgainstScalar(&esimd::swapRedBlue); };
+
+auto tConvertBgraToRgbaMatchesReference =
+    test("ESIMD/convertBgraToRgbaMatchesReference") = []
+{
+    for (auto width: kSwapSizes)
+    {
+        for (auto height: {0, 1, 3})
+        {
+            for (auto padding: kRowPaddings)
+            {
+                const auto bytesPerRow = width * 4 + padding;
+                const auto src = makePaddedFrame(bytesPerRow, height);
+                auto got = Pixels(width * height * 4);
+                esimd::convertBgraToRgba(
+                    src.data(), bytesPerRow, got.data(), width, height);
+                check(got == bgraToRgbaReference(src, bytesPerRow, width, height));
+            }
+        }
+    }
+};
+
+auto tMirroredCropMatchesReference = test("ESIMD/mirroredCropMatchesReference") = []
+{
+    for (const auto& c: kCropCases)
+    {
+        const auto src = makeImage(c.srcW, c.srcH);
+        auto got = Pixels(c.width * c.height * 4);
+        esimd::mirroredCrop(
+            src.data(), c.srcW, c.x, c.y, c.width, c.height, got.data());
+        check(got == mirroredCropReference(src, c));
+    }
 };
 
 auto tBaselineResizeMatchesScalar = test("ESIMD/baselineResizeMatchesScalar") = []
@@ -175,6 +308,9 @@ auto tBaselineResizeMatchesScalar = test("ESIMD/baselineResizeMatchesScalar") = 
     checkResizeAgainstScalar(&esimd::backends::resizeBilinear_wasm);
 #endif
 };
+
+auto tResizeDispatchMatchesScalar = test("ESIMD/resizeDispatchMatchesScalar") = []
+{ checkResizeAgainstScalar(&esimd::resizeBilinear); };
 
 namespace
 {
@@ -228,6 +364,9 @@ auto tBaselineWarpMatchesScalar = test("ESIMD/baselineWarpMatchesScalar") = []
     checkWarpAgainstScalar(&esimd::backends::warpAffineInverse_wasm);
 #endif
 };
+
+auto tWarpDispatchMatchesScalar = test("ESIMD/warpDispatchMatchesScalar") = []
+{ checkWarpAgainstScalar(&esimd::warpAffineInverse); };
 
 namespace
 {
