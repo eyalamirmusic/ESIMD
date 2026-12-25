@@ -51,13 +51,12 @@ void blendPixels(std::uint8_t* out, const Pixels&... source)
     F4::storePixels(out, acc);
 }
 
-template <class F4, class Locate, int... I>
-inline void blendGroup(Locate locate,
-                       std::uint8_t* row,
-                       int x,
+template <class F4, int... I>
+inline void blendGroup(std::uint8_t* out,
+                       const SourcePixel* source,
                        std::integer_sequence<int, I...>)
 {
-    blendPixels<F4>(row + static_cast<std::ptrdiff_t>(x) * 4, locate(x + I)...);
+    blendPixels<F4>(out, source[I]...);
 }
 
 // Blend the output pixels [x, width) of the row starting at `row`, where
@@ -69,8 +68,16 @@ inline void blendRow(Locate locate, std::uint8_t* row, int x, int width)
     using F4 = typename B::F4;
 
     for (; x + F4::pixels <= width; x += F4::pixels)
-        blendGroup<F4>(
-            locate, row, x, std::make_integer_sequence<int, F4::pixels> {});
+    {
+        SourcePixel source[F4::pixels];
+
+        for (int i = 0; i < F4::pixels; ++i)
+            source[i] = locate(x + i);
+
+        blendGroup<F4>(row + static_cast<std::ptrdiff_t>(x) * 4,
+                       source,
+                       std::make_integer_sequence<int, F4::pixels> {});
+    }
 
     if constexpr (F4::pixels > 1)
         if (x < width)
