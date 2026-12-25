@@ -8,7 +8,8 @@ library alone unless it sets `ESIMD_BUILD_TESTS`.
 
 ```bash
 # What CI runs on every desktop lane: Debug, the unity build and ccache
-# (Windows adds -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded)
+# (Windows adds -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded; the two
+# Non-Unity lanes pass -DESIMD_UNITY_BUILD=OFF instead)
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Debug -DESIMD_UNITY_BUILD=ON \
       -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
