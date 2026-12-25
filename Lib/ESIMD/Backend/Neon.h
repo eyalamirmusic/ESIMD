@@ -79,10 +79,13 @@ struct Neon
                 vminq_u8(vreinterpretq_u8_u32(v), vreinterpretq_u8_u32(o.v)))};
         }
 
+        // Not vmulq_u16: MSVC fuses it with a following 32-bit add into a 32-bit
+        // mla, which multiplies whole lanes. Clang and GCC drop the zero.
         U32 multiplyHalves(U32 o) const
         {
-            return {vreinterpretq_u32_u16(
-                vmulq_u16(vreinterpretq_u16_u32(v), vreinterpretq_u16_u32(o.v)))};
+            return {vreinterpretq_u32_u16(vmlaq_u16(vdupq_n_u16(0),
+                                                    vreinterpretq_u16_u32(v),
+                                                    vreinterpretq_u16_u32(o.v)))};
         }
 
         U32 repeatTopByte() const
