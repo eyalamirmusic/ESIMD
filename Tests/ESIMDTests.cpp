@@ -1647,6 +1647,8 @@ EA::Vector<MathFunction> mathFunctions()
     functions.add({"log", &log_scalar, [](double x) { return std::log(x); }, 1.0});
     functions.add(
         {"log2", &log2_scalar, [](double x) { return std::log2(x); }, 1.5});
+    functions.add(
+        {"log10", &log10_scalar, [](double x) { return std::log10(x); }, 0.52});
     functions.add({"sin", &sin_scalar, [](double x) { return std::sin(x); }, 1.3});
     functions.add({"cos", &cos_scalar, [](double x) { return std::cos(x); }, 1.3});
     functions.add(
@@ -1668,6 +1670,7 @@ EA::Vector<MathFunction> mathFunctions()
                 &exp2_sse2,
                 &log_sse2,
                 &log2_sse2,
+                &log10_sse2,
                 &sin_sse2,
                 &cos_sse2,
                 &tanh_sse2,
@@ -1681,6 +1684,7 @@ EA::Vector<MathFunction> mathFunctions()
                     &exp2_avx2,
                     &log_avx2,
                     &log2_avx2,
+                    &log10_avx2,
                     &sin_avx2,
                     &cos_avx2,
                     &tanh_avx2,
@@ -1696,6 +1700,7 @@ EA::Vector<MathFunction> mathFunctions()
                     &exp2_avx512,
                     &log_avx512,
                     &log2_avx512,
+                    &log10_avx512,
                     &sin_avx512,
                     &cos_avx512,
                     &tanh_avx512,
@@ -1709,6 +1714,7 @@ EA::Vector<MathFunction> mathFunctions()
                 &exp2_neon,
                 &log_neon,
                 &log2_neon,
+                &log10_neon,
                 &sin_neon,
                 &cos_neon,
                 &tanh_neon,
@@ -1720,6 +1726,7 @@ EA::Vector<MathFunction> mathFunctions()
                 &exp2_wasm,
                 &log_wasm,
                 &log2_wasm,
+                &log10_wasm,
                 &sin_wasm,
                 &cos_wasm,
                 &tanh_wasm,
@@ -1732,6 +1739,7 @@ EA::Vector<MathFunction> mathFunctions()
                 &esimd::exp2,
                 &esimd::log,
                 &esimd::log2,
+                &esimd::log10,
                 &esimd::sin,
                 &esimd::cos,
                 &esimd::tanh,
@@ -1756,9 +1764,9 @@ struct BitSource
 // Half arbitrary bit patterns (NaNs with payloads, infinities, subnormals,
 // huge and tiny values), half finite values of magnitude 2^-16 to 2^16 where
 // every function does real work.
-Floats mathInputs(int count)
+Floats mathInputs(int count, std::uint32_t seed = 12345u)
 {
-    auto bits = BitSource {12345u};
+    auto bits = BitSource {seed};
     auto data = Floats(count);
     for (int i = 0; i < count; ++i)
     {
@@ -1854,7 +1862,7 @@ Floats accuracyInputs(std::string_view name)
         addGrid(data, -3.0, 3.0, 60'000);
         addGrid(data, 127.0, 127.999, 20'000);
     }
-    else if (name == "log" || name == "log2")
+    else if (name == "log" || name == "log2" || name == "log10")
     {
         addEveryBinade(data, 100'000);
         addGrid(data, 0.99, 1.01, 40'000);
@@ -2007,6 +2015,7 @@ auto tAvx512MathMatchesScalar = test("ESIMD/avx512MathMatchesScalar") = []
     checkAgainst(&exp2_scalar, &exp2_avx512);
     checkAgainst(&log_scalar, &log_avx512);
     checkAgainst(&log2_scalar, &log2_avx512);
+    checkAgainst(&log10_scalar, &log10_avx512);
     checkAgainst(&sin_scalar, &sin_avx512);
     checkAgainst(&cos_scalar, &cos_avx512);
     checkAgainst(&tanh_scalar, &tanh_avx512);
@@ -2052,6 +2061,7 @@ auto tMathOracleMatchesRecordedBits =
                                                      0xc39cbb49352db7c4ull,
                                                      0x94ab50f8a4b5d33aull,
                                                      0x90550e2e6e48f4b8ull,
+                                                     0x1d7edc2a81096aa3ull,
                                                      0x8a424666c05d52c1ull,
                                                      0xe3a2683965e079acull,
                                                      0x56abf55924d86902ull,
@@ -2123,6 +2133,25 @@ auto tMathSpecialValues = test("ESIMD/mathSpecialValues") = []
                        {-2.f, kNaN},
                        {kInf, kInf},
                        {kNaN, kNaN}});
+
+    checkSpecialCases(mathFunction(functions, "log10"),
+                      {{1.f, 0.f},
+                       {0.f, -kInf},
+                       {-0.f, -kInf},
+                       {-1.f, kNaN},
+                       {-kInf, kNaN},
+                       {kInf, kInf},
+                       {kNaN, kNaN},
+                       {10.f, 1.f},
+                       {100.f, 2.f},
+                       {1e3f, 3.f},
+                       {1e4f, 4.f},
+                       {1e5f, 5.f},
+                       {1e6f, 6.f},
+                       {1e7f, 7.f},
+                       {1e8f, 8.f},
+                       {1e9f, 9.f},
+                       {1e10f, 10.f}});
 
     for (const auto& name: {"sin", "fastSin"})
         checkSpecialCases(
@@ -2234,6 +2263,9 @@ auto tOpsLogInPlace = test("ESIMD/opsLogInPlace") = []
 auto tOpsLog2InPlace = test("ESIMD/opsLog2InPlace") = []
 { checkInPlaceHelper([](Floats& v) { esimd::log2(v); }, &esimd::log2); };
 
+auto tOpsLog10InPlace = test("ESIMD/opsLog10InPlace") = []
+{ checkInPlaceHelper([](Floats& v) { esimd::log10(v); }, &esimd::log10); };
+
 auto tOpsSinInPlace = test("ESIMD/opsSinInPlace") = []
 { checkInPlaceHelper([](Floats& v) { esimd::sin(v); }, &esimd::sin); };
 
@@ -2265,6 +2297,343 @@ auto tOpsMathHelpersAcceptSpans = test("ESIMD/opsMathHelpersAcceptSpans") = []
     auto fixed = EA::Array<float, 4> {1.f, 2.f, 4.f, 8.f};
     esimd::log2(fixed);
     check(fixed[0] == 0.f && fixed[1] == 1.f && fixed[2] == 2.f && fixed[3] == 3.f);
+};
+
+// --- pow ---
+
+namespace
+{
+using PowFn = void (*)(const float*, const float*, float*, int);
+
+// The ULP bound ESIMD.h documents for pow.
+constexpr auto kPowUlpBound = 0.55;
+
+// Every backend the running CPU can execute, the scalar oracle first and the
+// dispatched entry point last.
+EA::Vector<PowFn> powBackends()
+{
+    using namespace esimd::backends;
+
+    auto backends = EA::Vector<PowFn> {&pow_scalar};
+#if defined(__x86_64__) || defined(_M_X64)
+    backends.add(&pow_sse2);
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::tests::canTestAvx2())
+        backends.add(&pow_avx2);
+#endif
+#if defined(ESIMD_HAS_AVX512)
+    if (esimd::tests::canTestAvx512())
+        backends.add(&pow_avx512);
+#endif
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    backends.add(&pow_neon);
+#elif defined(__wasm_simd128__)
+    backends.add(&pow_wasm);
+#endif
+    backends.add(&esimd::pow);
+    return backends;
+}
+
+struct PowInputs
+{
+    void add(float base, float exponent)
+    {
+        bases.add(base);
+        exponents.add(exponent);
+    }
+
+    Floats bases = {};
+    Floats exponents = {};
+};
+
+Floats runPow(PowFn fn, const PowInputs& in)
+{
+    auto out = Floats(in.bases.size());
+    fn(in.bases.data(), in.exponents.data(), out.data(), out.size());
+    return out;
+}
+
+// Arbitrary bit patterns and moderate values, as mathInputs gives. Half the
+// exponents are whole, so that negative bases have results too.
+PowInputs powInputs(int count)
+{
+    auto in = PowInputs {mathInputs(count), mathInputs(count, 54321u)};
+    for (int i = 0; i < count; i += 4)
+        for (int j = i; j < std::min(i + 2, count); ++j)
+            in.exponents[j] = std::trunc(in.exponents[j]);
+    return in;
+}
+
+// The exponents that take any base to every size of result, infinite and
+// subnormal ones included; bases beside 1, where the exponents are large; and
+// both signs of base with whole exponents.
+PowInputs powAccuracyInputs()
+{
+    auto bits = BitSource {99u};
+    const auto uniform = [&](double low, double high)
+    { return low + (high - low) * (bits.next() * 0x1p-32); };
+
+    auto in = PowInputs {};
+    for (int k = 0; k < 300'000; ++k)
+    {
+        const auto base = std::bit_cast<float>(1u + bits.next() % 0x7F7FFFFFu);
+        const auto result = uniform(-128.0, 129.0);
+        in.add(base, static_cast<float>(result / std::log2(double {base})));
+    }
+    for (int k = 0; k < 300'000; ++k)
+    {
+        const auto base = static_cast<float>(1.0 + std::exp2(uniform(-23.0, -1.0)));
+        const auto result = uniform(-126.0, 128.0);
+        in.add(base, static_cast<float>(result / std::log2(double {base})));
+    }
+    for (int k = 0; k < 100'000; ++k)
+        in.add(static_cast<float>(uniform(-100.0, 100.0)),
+               static_cast<float>(std::trunc(uniform(-20.0, 20.0))));
+    for (int k = 0; k < 100'000; ++k)
+        in.add(static_cast<float>(uniform(0.0, 4.0)),
+               static_cast<float>(uniform(-8.0, 8.0)));
+    return in;
+}
+
+double exactPow(float base, float exponent)
+{
+    return std::pow(static_cast<double>(base), static_cast<double>(exponent));
+}
+
+// The infinity past FLT_MAX is right when rounding to float would give it.
+bool powOverflowed(float got, double exact)
+{
+    return std::isinf(got) && std::fabs(exact) >= 0x1.ffffffp127
+           && std::signbit(got) == std::signbit(exact);
+}
+
+bool powFlushed(float got, double exact)
+{
+    return flushedAsDocumented(got, std::fabs(exact))
+           && std::signbit(got) == std::signbit(exact);
+}
+
+struct PowCase
+{
+    float base;
+    float exponent;
+    float expected;
+};
+
+bool samePowResult(float got, float expected)
+{
+    if (std::isnan(expected))
+        return std::isnan(got);
+    return std::bit_cast<std::uint32_t>(got)
+           == std::bit_cast<std::uint32_t>(expected);
+}
+
+void checkPowCase(PowFn fn, const PowCase& c)
+{
+    const auto in =
+        PowInputs {filledFloats(19, c.base), filledFloats(19, c.exponent)};
+    for (auto y: runPow(fn, in))
+        check(samePowResult(y, c.expected));
+}
+
+// Zeros, subnormals, infinities, NaNs, whole and fractional values of both
+// signs, and the largest odd float and its even neighbours.
+Floats powSpecialValues()
+{
+    auto values = Floats {};
+    for (auto magnitude: {0.f,
+                          0x1p-149f,
+                          0x1.8p-130f,
+                          kMinNormal,
+                          0x1p-20f,
+                          0.5f,
+                          0x1.fffffep-1f,
+                          1.f,
+                          0x1.000002p0f,
+                          1.5f,
+                          2.f,
+                          3.f,
+                          4.f,
+                          0x1.fffffcp22f,
+                          0x1p23f,
+                          0x1.fffffep23f,
+                          0x1p24f,
+                          0x1p25f,
+                          std::numeric_limits<float>::max(),
+                          kInf,
+                          kNaN})
+    {
+        values.add(magnitude);
+        values.add(-magnitude);
+    }
+    return values;
+}
+} // namespace
+
+auto tEveryPowBackendMatchesScalar = test("ESIMD/everyPowBackendMatchesScalar") = []
+{
+    const auto checkInputs = [](const PowInputs& in)
+    {
+        const auto oracle = runPow(&esimd::backends::pow_scalar, in);
+        for (auto backend: powBackends())
+            check(sameBits(runPow(backend, in), oracle));
+    };
+
+    for (int count = 0; count < 64; ++count)
+        checkInputs(powInputs(count));
+    checkInputs(powInputs(100'003));
+    checkInputs(powAccuracyInputs());
+};
+
+auto tPowAccuracyWithinDocumentedBound =
+    test("ESIMD/powAccuracyWithinDocumentedBound") = []
+{
+    const auto in = powAccuracyInputs();
+    const auto out = runPow(&esimd::pow, in);
+
+    auto worst = 0.0;
+    for (int i = 0; i < out.size(); ++i)
+    {
+        const auto exact = exactPow(in.bases[i], in.exponents[i]);
+        if (!powOverflowed(out[i], exact) && !powFlushed(out[i], exact))
+            worst = std::max(worst, ulpError(out[i], exact));
+    }
+    check(worst <= kPowUlpBound);
+};
+
+auto tPowSpecialValues = test("ESIMD/powSpecialValues") = []
+{
+    const PowCase cases[] = {{kNaN, 0.f, 1.f},
+                             {kNaN, -0.f, 1.f},
+                             {0.f, 0.f, 1.f},
+                             {-kInf, 0.f, 1.f},
+                             {1.f, kNaN, 1.f},
+                             {1.f, -kInf, 1.f},
+                             {-1.f, kInf, 1.f},
+                             {-1.f, -kInf, 1.f},
+                             {-1.f, 0x1.fffffep23f, -1.f},
+                             {-1.f, 0x1p24f, 1.f},
+                             {-1.f, 0.5f, kNaN},
+                             {-8.f, 1.f / 3.f, kNaN},
+                             {-0x1p-149f, 0.5f, kNaN},
+                             {-2.f, 3.f, -8.f},
+                             {-2.f, 2.f, 4.f},
+                             {-2.f, -3.f, -0.125f},
+                             {0.f, 3.f, 0.f},
+                             {-0.f, 3.f, -0.f},
+                             {-0.f, 2.f, 0.f},
+                             {-0.f, 0.5f, 0.f},
+                             {0.f, -3.f, kInf},
+                             {-0.f, -3.f, -kInf},
+                             {-0.f, -2.f, kInf},
+                             {-0.f, -0.5f, kInf},
+                             {0.f, -kInf, kInf},
+                             {0.f, kInf, 0.f},
+                             {0.5f, kInf, 0.f},
+                             {0.5f, -kInf, kInf},
+                             {2.f, kInf, kInf},
+                             {-2.f, kInf, kInf},
+                             {2.f, -kInf, 0.f},
+                             {kInf, 0.5f, kInf},
+                             {kInf, -0.5f, 0.f},
+                             {-kInf, 3.f, -kInf},
+                             {-kInf, 2.f, kInf},
+                             {-kInf, 0.5f, kInf},
+                             {-kInf, -3.f, -0.f},
+                             {-kInf, -2.f, 0.f},
+                             {kNaN, 1.f, kNaN},
+                             {2.f, kNaN, kNaN},
+                             {2.f, 127.f, 0x1p127f},
+                             {2.f, 128.f, kInf},
+                             {-2.f, 129.f, -kInf},
+                             {2.f, -126.f, kMinNormal},
+                             {0x1p-149f, -0.5f, 0x1.6a09e6p74f},
+                             {0x1p-148f, 0.5f, 0x1p-74f},
+                             {3.f, 13.f, 1594323.f},
+                             {10.f, 10.f, 1e10f},
+                             {25.f, 0.5f, 5.f},
+                             // Below FLT_MIN: flushed, keeping the sign.
+                             {2.f, -127.f, 0.f},
+                             {-2.f, -127.f, -0.f},
+                             {0x1p-149f, 1.f, 0.f},
+                             {2.f, -1000.f, 0.f}};
+
+    for (auto backend: powBackends())
+        for (const auto& c: cases)
+            checkPowCase(backend, c);
+};
+
+// Every pair of special values, against the standard library's double pow
+// rounded to float.
+auto tPowSpecialPairsMatchStandard = test("ESIMD/powSpecialPairsMatchStandard") = []
+{
+    auto in = PowInputs {};
+    for (auto base: powSpecialValues())
+        for (auto exponent: powSpecialValues())
+            in.add(base, exponent);
+
+    for (auto backend: powBackends())
+    {
+        const auto out = runPow(backend, in);
+        for (int i = 0; i < out.size(); ++i)
+        {
+            const auto exact = exactPow(in.bases[i], in.exponents[i]);
+            if (std::isnan(exact))
+                check(std::isnan(out[i]));
+            else if (std::isinf(exact) || exact == 0.0)
+                check(samePowResult(out[i], static_cast<float>(exact)));
+            else
+                check(powOverflowed(out[i], exact) || powFlushed(out[i], exact)
+                      || ulpError(out[i], exact) <= kPowUlpBound);
+        }
+    }
+};
+
+auto tPowPassesNaNThrough = test("ESIMD/powPassesNaNThrough") = []
+{
+    auto nans = Floats(19);
+    for (int i = 0; i < nans.size(); ++i)
+        nans[i] = std::bit_cast<float>(0x7FC00000u + static_cast<std::uint32_t>(i));
+
+    const auto numbers = filledFloats(19, 2.f);
+    const auto otherNans = filledFloats(19, std::bit_cast<float>(0xFFC12345u));
+
+    for (auto backend: powBackends())
+    {
+        check(sameBits(runPow(backend, {nans, numbers}), nans));
+        check(sameBits(runPow(backend, {numbers, nans}), nans));
+        check(sameBits(runPow(backend, {nans, otherNans}), nans));
+    }
+};
+
+// Recorded on arm64, as in mathOracleMatchesRecordedBits.
+auto tPowOracleMatchesRecordedBits = test("ESIMD/powOracleMatchesRecordedBits") = []
+{
+    const auto out = runPow(&esimd::backends::pow_scalar, powInputs(4096));
+    check(hashOf(out) == 0x29e314816c56254eull);
+};
+
+auto tPowInPlaceMatchesSeparateOutput =
+    test("ESIMD/powInPlaceMatchesSeparateOutput") = []
+{
+    const auto in = powInputs(1001);
+    for (auto backend: powBackends())
+    {
+        const auto expected = runPow(backend, in);
+
+        auto bases = in.bases;
+        backend(bases.data(), in.exponents.data(), bases.data(), bases.size());
+        check(sameBits(bases, expected));
+
+        auto exponents = in.exponents;
+        backend(
+            in.bases.data(), exponents.data(), exponents.data(), exponents.size());
+        check(sameBits(exponents, expected));
+    }
+
+    auto buffer = in.bases;
+    esimd::pow(buffer, in.exponents);
+    check(sameBits(buffer, runPow(&esimd::pow, in)));
 };
 
 // The register-level type at whatever width this file is compiled for. Small

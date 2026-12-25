@@ -27,8 +27,8 @@ It has two halves:
   plain string, skip whitespace, count the newlines before an error position.
   Same dispatch as the red/blue swap (SSE2 / AVX2 / NEON / SIMD128 / scalar), and
   exact on every one of them.
-- **Math functions** (`ESIMD/ESIMD.h`). `exp`, `exp2`, `log`, `log2`, `sin`,
-  `cos` and `tanh`, and the faster, less accurate `fastSin` and `fastCos`, over
+- **Math functions** (`ESIMD/ESIMD.h`). `exp`, `exp2`, `log`, `log2`, `log10`,
+  `pow`, `sin`, `cos` and `tanh`, and the faster, less accurate `fastSin` and `fastCos`, over
   float arrays, with the same runtime dispatch, plus
   AVX-512 on CPUs that run it at full clock speed (Intel Ice Lake and later, AMD
   Zen 4 and later), and bit-identical on every backend and architecture (see below).
@@ -67,13 +67,17 @@ A `ByteClass` holds up to eight individual bytes and two inclusive ranges
 ```cpp
 esimd::exp(in.data(), out.data(), count);  // out may equal in
 esimd::tanh(buffer);                        // Ops.h: in place on any float buffer
+esimd::pow(bases.data(), exponents.data(), out.data(), count);
+esimd::pow(buffer, exponents);              // buffer[i] = buffer[i]^exponents[i]
 ```
 
-Each of `exp`, `exp2`, `log`, `log2`, `sin`, `cos`, `tanh`, `fastSin` and
-`fastCos` maps `count` floats to `count` floats. They are not correctly rounded,
+Each of `exp`, `exp2`, `log`, `log2`, `log10`, `sin`, `cos`, `tanh`, `fastSin` and
+`fastCos` maps `count` floats to `count` floats, and `pow` maps `count` pairs. They
+are not correctly rounded,
 but every backend returns the same bits for the same input, so a result never depends on the
 machine, the vector width or the build. The worst-case error against the exact
-value, measured over every float input:
+value, measured over every float input (for `pow`, over 2.4 billion pairs that
+cover every size of base and result):
 
 | Function | Max error | Notes |
 | --- | --- | --- |
@@ -81,6 +85,8 @@ value, measured over every float input:
 | `exp2` | 1.25 ULP | exact for integer x; +inf from 128; flush to +0 below -126 |
 | `log` | 1.0 ULP | `log(1) = 0`, `log(±0) = -inf`, negative gives NaN; subnormal inputs handled |
 | `log2` | 1.5 ULP | exact for powers of two, subnormal ones included |
+| `log10` | 0.52 ULP | exact for powers of ten; special values as `log` |
+| `pow` | 0.55 ULP | special values as C's `pow`; results below `FLT_MIN` in magnitude flush to ±0 |
 | `sin`, `cos` | 1.3 ULP | for \|x\| ≤ 65536; `sin(±0) = ±0`, `cos(0) = 1`, ±inf gives NaN |
 | `tanh` | 1.35 ULP | `tanh(±0) = ±0`; exactly ±1 from \|x\| ≈ 9.01, so `tanh(±inf) = ±1` |
 | `fastSin` | 3.7 ULP | for \|x\| ≤ 65536; beside a multiple of π, 1e-9 absolute instead; special values as `sin` |
@@ -97,6 +103,14 @@ neighbouring floats are half a radian apart, the argument is not reduced and
 they return 0 and 1. `fastSin` and `fastCos` stay within 2.2e-6 absolute up to
 |x| = 205000, then degrade the same way. A NaN input comes back unchanged,
 payload included, except that the fast pair makes a signalling NaN quiet.
+
+`log10` and `pow` compute in double precision, since an error in `y · log2(x)`
+grows with the exponent before it reaches the result. As in C, `pow(x, ±0)` and
+`pow(1, y)` are 1 even for a NaN, and a negative base gives NaN unless the
+exponent is whole. The flush below `FLT_MIN` is the one difference, and it makes
+`pow(x, 1)` of a subnormal `x` zero. A register holds half as many doubles, so on
+NEON and SSE2 `pow` is only 1.05 to 1.35 times the speed of a `std::pow` loop; with
+AVX2 it is 2.5 times, and with AVX-512 4 times.
 
 ## Using it
 
@@ -320,7 +334,7 @@ Lib/ESIMD/
   Cpu.h         The runtime checks for AVX2 with FMA and for AVX-512
   Backends.h    Per-backend entry points (internal; the tests and bench use it)
   Backend/      Scalar, SSE2, AVX2, NEON and WebAssembly SIMD128 lane types
-                (U8, U32, F32, I32, F4), and AVX-512 ones (F32, I32)
+                (U8, U32, F32, F64, I32, F4), and AVX-512 ones (F32, F64, I32)
   Kernels/      The image kernels, the byte scans and the math functions,
                 written once over a backend
   Dispatch/     CPU feature detection and the runtime selection

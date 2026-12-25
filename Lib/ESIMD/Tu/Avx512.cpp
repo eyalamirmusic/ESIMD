@@ -48,6 +48,22 @@ void log2_avx512(const float* a, float* out, int count)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
 #endif
+void log10_avx512(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log10, backend::Avx512>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
+#endif
+void pow_avx512(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Pow, backend::Avx512>(a, b, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
+#endif
 void sin_avx512(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Sin, backend::Avx512>(a, out, count);

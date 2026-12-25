@@ -116,6 +116,20 @@ void log2(Dst& dst)
     log2(dst.data(), dst.data(), (int) dst.size());
 }
 
+// dst[i] = log10(dst[i])
+template <MutableFloatBuffer Dst>
+void log10(Dst& dst)
+{
+    log10(dst.data(), dst.data(), (int) dst.size());
+}
+
+// dst[i] = dst[i]^exponents[i]
+template <MutableFloatBuffer Dst, FloatBuffer Exponents>
+void pow(Dst& dst, const Exponents& exponents)
+{
+    pow(dst.data(), exponents.data(), dst.data(), commonCount(dst, exponents));
+}
+
 // dst[i] = sin(dst[i])
 template <MutableFloatBuffer Dst>
 void sin(Dst& dst)

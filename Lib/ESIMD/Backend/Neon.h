@@ -229,6 +229,8 @@ struct Neon
         static I32 fromUnsigned(U32 a) { return {vreinterpretq_s32_u32(a.v)}; }
         U32 asUnsigned() const { return {vreinterpretq_u32_s32(v)}; }
 
+        bool allSet() const { return vmaxvq_s32(v) < 0; }
+
         static I32 broadcast(std::int32_t x) { return {vdupq_n_s32(x)}; }
 
         int32x4_t v;
@@ -276,6 +278,43 @@ struct Neon
         static I32 mask(uint32x4_t m) { return {vreinterpretq_s32_u32(m)}; }
 
         float32x4_t v;
+        static constexpr int lanes = 4;
+    };
+
+    // Four double lanes, in two registers.
+    struct F64
+    {
+        F64 operator+(F64 o) const
+        {
+            return {vaddq_f64(low, o.low), vaddq_f64(high, o.high)};
+        }
+
+        F64 operator-(F64 o) const
+        {
+            return {vsubq_f64(low, o.low), vsubq_f64(high, o.high)};
+        }
+
+        F64 operator*(F64 o) const
+        {
+            return {vmulq_f64(low, o.low), vmulq_f64(high, o.high)};
+        }
+
+        F64 operator/(F64 o) const
+        {
+            return {vdivq_f64(low, o.low), vdivq_f64(high, o.high)};
+        }
+
+        static F64 broadcast(double x) { return {vdupq_n_f64(x), vdupq_n_f64(x)}; }
+
+        static F64 widen(F32 a)
+        {
+            return {vcvt_f64_f32(vget_low_f32(a.v)), vcvt_high_f64_f32(a.v)};
+        }
+
+        F32 narrow() const { return {vcvt_high_f32_f64(vcvt_f32_f64(low), high)}; }
+
+        float64x2_t low;
+        float64x2_t high;
         static constexpr int lanes = 4;
     };
 };

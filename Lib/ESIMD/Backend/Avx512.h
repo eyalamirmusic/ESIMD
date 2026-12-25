@@ -40,6 +40,8 @@ struct Avx512
             return {_mm512_srai_epi32(v, N)};
         }
 
+        bool allSet() const { return _mm512_movepi32_mask(v) == 0xFFFF; }
+
         static I32 broadcast(std::int32_t x) { return {_mm512_set1_epi32(x)}; }
 
         __m512i v;
@@ -86,6 +88,52 @@ struct Avx512
         }
 
         __m512 v;
+        static constexpr int lanes = 16;
+    };
+
+    // Sixteen double lanes, in two registers. No FMA either.
+    struct F64
+    {
+        F64 operator+(F64 o) const
+        {
+            return {_mm512_add_pd(low, o.low), _mm512_add_pd(high, o.high)};
+        }
+
+        F64 operator-(F64 o) const
+        {
+            return {_mm512_sub_pd(low, o.low), _mm512_sub_pd(high, o.high)};
+        }
+
+        F64 operator*(F64 o) const
+        {
+            return {_mm512_mul_pd(low, o.low), _mm512_mul_pd(high, o.high)};
+        }
+
+        F64 operator/(F64 o) const
+        {
+            return {_mm512_div_pd(low, o.low), _mm512_div_pd(high, o.high)};
+        }
+
+        static F64 broadcast(double x)
+        {
+            return {_mm512_set1_pd(x), _mm512_set1_pd(x)};
+        }
+
+        static F64 widen(F32 a)
+        {
+            return {_mm512_cvtps_pd(_mm512_castps512_ps256(a.v)),
+                    _mm512_cvtps_pd(_mm512_extractf32x8_ps(a.v, 1))};
+        }
+
+        F32 narrow() const
+        {
+            return {_mm512_insertf32x8(_mm512_castps256_ps512(_mm512_cvtpd_ps(low)),
+                                       _mm512_cvtpd_ps(high),
+                                       1)};
+        }
+
+        __m512d low;
+        __m512d high;
         static constexpr int lanes = 16;
     };
 };

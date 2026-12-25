@@ -146,14 +146,19 @@ void lerp(const float* a, const float* b, float t, float* out, int count);
 
 // --- Elementwise math functions ---
 //
-// Each processes `count` floats; `out` may alias `a`. SIMD-accelerated (SSE2,
+// Each processes `count` floats; `out` may alias an input. SIMD-accelerated (SSE2,
 // AVX2, AVX-512, NEON, WebAssembly SIMD128) and deterministic: every backend,
 // vector width and build gives bit-identical results, on every architecture.
 // They are built only from exactly rounded operations -- no FMA, no hardware
 // estimates -- so they are not correctly rounded, but the error against the
 // exact result, measured over every float input, is at most:
 //
-//   exp 1.0 ULP, exp2 1.25, log 1.0, log2 1.5, sin 1.3, cos 1.3, tanh 1.35
+//   exp 1.0 ULP, exp2 1.25, log 1.0, log2 1.5, log10 0.52, sin 1.3, cos 1.3,
+//   tanh 1.35
+//
+// and that of pow, measured over 2.4 billion pairs that cover every size of
+// base and result, 0.55. log10 and pow compute in double precision, which is
+// why they are more accurate than the rest.
 //
 // sin and cos hold that bound for |x| <= 65536 (2^16). Beyond it the error
 // grows with |x| (about |x| * 2^-24 absolute) but results stay within [-1, 1];
@@ -164,10 +169,15 @@ void lerp(const float* a, const float* b, float t, float* out, int count);
 // exp(-inf) = 0, and exp/exp2 overflow to +inf; results that would be below
 // FLT_MIN (x < ~-87.34 for exp, x < -126 for exp2) are flushed to +0 instead
 // of returned as subnormals. exp2 of an integer, and log2 of a power of two,
-// are exact. log(1) = 0, log(+-0) = -inf, log(+inf) = +inf, log of a negative
-// number is NaN; subnormal inputs are handled. sin(+-0) = +-0, cos(0) = 1,
-// sin and cos of +-inf are NaN. tanh(+-0) = +-0 and tanh saturates to exactly
-// +-1 (at |x| >= ~9, so tanh(+-inf) = +-1). Results assume the default
+// are exact, as is log10 of a power of ten. log(1) = 0, log(+-0) = -inf,
+// log(+inf) = +inf, log of a negative number is NaN, and so for log2 and log10;
+// subnormal inputs are handled. sin(+-0) = +-0, cos(0) = 1, sin and cos of
+// +-inf are NaN. tanh(+-0) = +-0 and tanh saturates to exactly +-1 (at
+// |x| >= ~9, so tanh(+-inf) = +-1). pow has the special values of the C
+// function -- pow(x, +-0) = 1 and pow(1, y) = 1 even for a NaN, a negative base
+// takes its sign from an odd exponent and gives NaN for one that is not whole
+// -- except that results below FLT_MIN in magnitude are flushed to zero, with
+// their sign, so pow(x, 1) of a subnormal x is 0. Results assume the default
 // floating-point environment: a caller that turns on flush-to-zero sees
 // subnormal inputs treated as zero.
 
@@ -182,6 +192,12 @@ void log(const float* a, float* out, int count);
 
 // out[i] = log2(a[i])
 void log2(const float* a, float* out, int count);
+
+// out[i] = log10(a[i])
+void log10(const float* a, float* out, int count);
+
+// out[i] = a[i]^b[i]; `out` may alias either input
+void pow(const float* a, const float* b, float* out, int count);
 
 // out[i] = sin(a[i])
 void sin(const float* a, float* out, int count);

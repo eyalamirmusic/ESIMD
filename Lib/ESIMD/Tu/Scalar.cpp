@@ -101,6 +101,16 @@ void log2_scalar(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Log2, backend::Scalar>(a, out, count);
 }
 
+void log10_scalar(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log10, backend::Scalar>(a, out, count);
+}
+
+void pow_scalar(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Pow, backend::Scalar>(a, b, out, count);
+}
+
 void sin_scalar(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Sin, backend::Scalar>(a, out, count);

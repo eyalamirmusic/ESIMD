@@ -195,6 +195,9 @@ struct Scalar
         static I32 fromUnsigned(U32 a) { return {wrap(a.v)}; }
         U32 asUnsigned() const { return {raw(v)}; }
 
+        // True when every lane of a comparison mask is all-ones.
+        bool allSet() const { return v < 0; }
+
         static I32 broadcast(std::int32_t x) { return {x}; }
 
         static std::uint32_t raw(std::int32_t x)
@@ -269,6 +272,23 @@ struct Scalar
         static I32 mask(bool condition) { return {condition ? -1 : 0}; }
 
         float v;
+        static constexpr int lanes = 1;
+    };
+
+    // One double for each lane of F32, whatever the number of registers that
+    // takes. widen is exact, and narrow rounds to the nearest float.
+    struct F64
+    {
+        F64 operator+(F64 o) const { return {v + o.v}; }
+        F64 operator-(F64 o) const { return {v - o.v}; }
+        F64 operator*(F64 o) const { return {v * o.v}; }
+        F64 operator/(F64 o) const { return {v / o.v}; }
+
+        static F64 broadcast(double x) { return {x}; }
+        static F64 widen(F32 a) { return {static_cast<double>(a.v)}; }
+        F32 narrow() const { return {static_cast<float>(v)}; }
+
+        double v;
         static constexpr int lanes = 1;
     };
 };

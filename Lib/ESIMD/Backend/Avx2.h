@@ -207,6 +207,11 @@ struct Avx2
         static I32 fromUnsigned(U32 a) { return {a.v}; }
         U32 asUnsigned() const { return {v}; }
 
+        bool allSet() const
+        {
+            return _mm256_movemask_ps(_mm256_castsi256_ps(v)) == 0xFF;
+        }
+
         static I32 broadcast(std::int32_t x) { return {_mm256_set1_epi32(x)}; }
 
         __m256i v;
@@ -268,6 +273,53 @@ struct Avx2
         }
 
         __m256 v;
+        static constexpr int lanes = 8;
+    };
+
+    // Eight double lanes, in two registers. No FMA either.
+    struct F64
+    {
+        F64 operator+(F64 o) const
+        {
+            return {_mm256_add_pd(low, o.low), _mm256_add_pd(high, o.high)};
+        }
+
+        F64 operator-(F64 o) const
+        {
+            return {_mm256_sub_pd(low, o.low), _mm256_sub_pd(high, o.high)};
+        }
+
+        F64 operator*(F64 o) const
+        {
+            return {_mm256_mul_pd(low, o.low), _mm256_mul_pd(high, o.high)};
+        }
+
+        F64 operator/(F64 o) const
+        {
+            return {_mm256_div_pd(low, o.low), _mm256_div_pd(high, o.high)};
+        }
+
+        static F64 broadcast(double x)
+        {
+            return {_mm256_set1_pd(x), _mm256_set1_pd(x)};
+        }
+
+        static F64 widen(F32 a)
+        {
+            return {_mm256_cvtps_pd(_mm256_castps256_ps128(a.v)),
+                    _mm256_cvtps_pd(_mm256_extractf128_ps(a.v, 1))};
+        }
+
+        F32 narrow() const
+        {
+            return {
+                _mm256_insertf128_ps(_mm256_castps128_ps256(_mm256_cvtpd_ps(low)),
+                                     _mm256_cvtpd_ps(high),
+                                     1)};
+        }
+
+        __m256d low;
+        __m256d high;
         static constexpr int lanes = 8;
     };
 };

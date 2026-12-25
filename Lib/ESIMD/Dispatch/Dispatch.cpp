@@ -174,6 +174,7 @@ const ScanBackend& scanBackend() noexcept
 }
 
 using MathFn = void (*)(const float*, float*, int);
+using MathPairFn = void (*)(const float*, const float*, float*, int);
 
 // The math functions share one selection too: a polynomial per element is
 // compute-bound, so the 8-lane AVX2 and 16-lane AVX-512 paths are worth their
@@ -184,11 +185,13 @@ struct MathBackend
     MathFn exp2;
     MathFn log;
     MathFn log2;
+    MathFn log10;
     MathFn sin;
     MathFn cos;
     MathFn tanh;
     MathFn fastSin;
     MathFn fastCos;
+    MathPairFn pow;
 };
 
 MathBackend pickMathBackend() noexcept
@@ -200,11 +203,13 @@ MathBackend pickMathBackend() noexcept
                 &backends::exp2_avx512,
                 &backends::log_avx512,
                 &backends::log2_avx512,
+                &backends::log10_avx512,
                 &backends::sin_avx512,
                 &backends::cos_avx512,
                 &backends::tanh_avx512,
                 &backends::fastSin_avx512,
-                &backends::fastCos_avx512};
+                &backends::fastCos_avx512,
+                &backends::pow_avx512};
 #endif
 #if defined(ESIMD_HAS_AVX2)
     if (cpu::hasAvx2Fma())
@@ -212,51 +217,61 @@ MathBackend pickMathBackend() noexcept
                 &backends::exp2_avx2,
                 &backends::log_avx2,
                 &backends::log2_avx2,
+                &backends::log10_avx2,
                 &backends::sin_avx2,
                 &backends::cos_avx2,
                 &backends::tanh_avx2,
                 &backends::fastSin_avx2,
-                &backends::fastCos_avx2};
+                &backends::fastCos_avx2,
+                &backends::pow_avx2};
 #endif
     return {&backends::exp_sse2,
             &backends::exp2_sse2,
             &backends::log_sse2,
             &backends::log2_sse2,
+            &backends::log10_sse2,
             &backends::sin_sse2,
             &backends::cos_sse2,
             &backends::tanh_sse2,
             &backends::fastSin_sse2,
-            &backends::fastCos_sse2};
+            &backends::fastCos_sse2,
+            &backends::pow_sse2};
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return {&backends::exp_neon,
             &backends::exp2_neon,
             &backends::log_neon,
             &backends::log2_neon,
+            &backends::log10_neon,
             &backends::sin_neon,
             &backends::cos_neon,
             &backends::tanh_neon,
             &backends::fastSin_neon,
-            &backends::fastCos_neon};
+            &backends::fastCos_neon,
+            &backends::pow_neon};
 #elif defined(__wasm_simd128__)
     return {&backends::exp_wasm,
             &backends::exp2_wasm,
             &backends::log_wasm,
             &backends::log2_wasm,
+            &backends::log10_wasm,
             &backends::sin_wasm,
             &backends::cos_wasm,
             &backends::tanh_wasm,
             &backends::fastSin_wasm,
-            &backends::fastCos_wasm};
+            &backends::fastCos_wasm,
+            &backends::pow_wasm};
 #else
     return {&backends::exp_scalar,
             &backends::exp2_scalar,
             &backends::log_scalar,
             &backends::log2_scalar,
+            &backends::log10_scalar,
             &backends::sin_scalar,
             &backends::cos_scalar,
             &backends::tanh_scalar,
             &backends::fastSin_scalar,
-            &backends::fastCos_scalar};
+            &backends::fastCos_scalar,
+            &backends::pow_scalar};
 #endif
 }
 
@@ -405,6 +420,16 @@ void log(const float* a, float* out, int count)
 void log2(const float* a, float* out, int count)
 {
     mathBackend().log2(a, out, count);
+}
+
+void log10(const float* a, float* out, int count)
+{
+    mathBackend().log10(a, out, count);
+}
+
+void pow(const float* a, const float* b, float* out, int count)
+{
+    mathBackend().pow(a, b, out, count);
 }
 
 void sin(const float* a, float* out, int count)
