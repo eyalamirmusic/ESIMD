@@ -78,6 +78,7 @@ struct Avx2
         }
 
         U32 minBytes(U32 o) const { return {_mm256_min_epu8(v, o.v)}; }
+        U32 multiplyHalves(U32 o) const { return {_mm256_mullo_epi16(v, o.v)}; }
 
         U32 repeatTopByte() const
         {

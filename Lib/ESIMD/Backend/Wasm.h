@@ -65,6 +65,7 @@ struct Wasm
         }
 
         U32 minBytes(U32 o) const { return {wasm_u8x16_min(v, o.v)}; }
+        U32 multiplyHalves(U32 o) const { return {wasm_i16x8_mul(v, o.v)}; }
 
         U32 repeatTopByte() const
         {

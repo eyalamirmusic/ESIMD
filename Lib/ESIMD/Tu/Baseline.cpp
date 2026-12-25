@@ -1,4 +1,5 @@
 #include "../Backends.h"
+#include "../Kernels/CompositeOverBlack.h"
 #include "../Kernels/FindByte.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/ResizeBilinear.h"
@@ -28,6 +29,13 @@ void unpremultiplyRgba8_sse2(const std::uint8_t* in,
                              int pixelCount)
 {
     kernels::unpremultiplyRgba8Impl<backend::Sse2>(in, out, pixelCount);
+}
+
+void compositeOverBlackToBgra_sse2(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount)
+{
+    kernels::compositeOverBlackToBgraImpl<backend::Sse2>(in, out, pixelCount);
 }
 
 void resizeBilinear_sse2(const std::uint8_t* src,
@@ -134,6 +142,13 @@ void unpremultiplyRgba8_neon(const std::uint8_t* in,
     kernels::unpremultiplyRgba8Impl<backend::Neon>(in, out, pixelCount);
 }
 
+void compositeOverBlackToBgra_neon(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount)
+{
+    kernels::compositeOverBlackToBgraImpl<backend::Neon>(in, out, pixelCount);
+}
+
 void resizeBilinear_neon(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -236,6 +251,13 @@ void unpremultiplyRgba8_wasm(const std::uint8_t* in,
                              int pixelCount)
 {
     kernels::unpremultiplyRgba8Impl<backend::Wasm>(in, out, pixelCount);
+}
+
+void compositeOverBlackToBgra_wasm(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount)
+{
+    kernels::compositeOverBlackToBgraImpl<backend::Wasm>(in, out, pixelCount);
 }
 
 void resizeBilinear_wasm(const std::uint8_t* src,

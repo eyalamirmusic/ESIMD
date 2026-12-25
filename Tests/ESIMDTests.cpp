@@ -416,6 +416,138 @@ auto tUnpremultiplyDispatchMatchesScalar =
     test("ESIMD/unpremultiplyDispatchMatchesScalar") = []
 { checkUnpremultiplyOnEveryInput(&esimd::unpremultiplyRgba8); };
 
+namespace
+{
+using CompositeFn = void (*)(const std::uint8_t*, std::uint8_t*, int);
+
+struct FrameLayout
+{
+    int srcBytesPerRow;
+    int dstBytesPerRow;
+    int width;
+    int height;
+};
+
+constexpr auto kUnwritten = std::uint8_t {0xA5};
+
+Pixels makeUnwritten(int byteCount)
+{
+    auto data = Pixels(byteCount);
+    std::fill(data.begin(), data.end(), kUnwritten);
+    return data;
+}
+
+// Bytes outside the pixels stay as makeUnwritten left them.
+Pixels
+    compositeReference(const Pixels& src, const FrameLayout& layout, int byteCount)
+{
+    auto out = makeUnwritten(byteCount);
+    for (int y = 0; y < layout.height; ++y)
+    {
+        for (int x = 0; x < layout.width; ++x)
+        {
+            const auto from = y * layout.srcBytesPerRow + x * 4;
+            const auto to = y * layout.dstBytesPerRow + x * 4;
+            const auto alpha = src[from + 3];
+            for (int c = 0; c < 3; ++c)
+                out[to + c] = static_cast<std::uint8_t>(
+                    (src[from + 2 - c] * alpha + 127) / 255);
+            out[to + 3] = 255;
+        }
+    }
+    return out;
+}
+
+void checkCompositeRow(CompositeFn fn, const Pixels& in)
+{
+    constexpr auto guardBytes = 32;
+    const auto count = in.size() / 4;
+    const auto byteCount = in.size() + guardBytes;
+
+    auto oracle = makeUnwritten(byteCount);
+    esimd::backends::compositeOverBlackToBgra_scalar(
+        in.data(), oracle.data(), count);
+    check(oracle
+          == compositeReference(in, {in.size(), in.size(), count, 1}, byteCount));
+
+    auto got = makeUnwritten(byteCount);
+    fn(in.data(), got.data(), count);
+    check(got == oracle);
+
+    // Short runs, so the narrower steps before the scalar tail see every pixel.
+    constexpr auto runLength = 12;
+    auto inRuns = makeUnwritten(byteCount);
+    for (int pixel = 0; pixel < count; pixel += runLength)
+        fn(in.data() + pixel * 4,
+           inRuns.data() + pixel * 4,
+           std::min(runLength, count - pixel));
+    check(inRuns == oracle);
+}
+
+void checkCompositeOnEveryInput(CompositeFn fn)
+{
+    checkCompositeRow(fn, makeEveryColourAndAlpha());
+
+    for (auto count: kSwapSizes)
+    {
+        checkCompositeRow(fn, makePixels(count));
+        checkCompositeRow(fn, makeMixedOpacity(count));
+        checkCompositeRow(fn, makeOpaque(count));
+    }
+}
+} // namespace
+
+auto tScalarCompositeMatchesFormula =
+    test("ESIMD/scalarCompositeOverBlackMatchesFormula") = []
+{ checkCompositeOnEveryInput(&esimd::backends::compositeOverBlackToBgra_scalar); };
+
+auto tBaselineCompositeMatchesScalar =
+    test("ESIMD/baselineCompositeOverBlackMatchesScalar") = []
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    checkCompositeOnEveryInput(&esimd::backends::compositeOverBlackToBgra_sse2);
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    checkCompositeOnEveryInput(&esimd::backends::compositeOverBlackToBgra_neon);
+#elif defined(__wasm_simd128__)
+    checkCompositeOnEveryInput(&esimd::backends::compositeOverBlackToBgra_wasm);
+#endif
+};
+
+auto tAvx2CompositeMatchesScalar =
+    test("ESIMD/avx2CompositeOverBlackMatchesScalar") = []
+{
+    if (esimd::tests::canTestAvx2())
+    {
+#if defined(ESIMD_HAS_AVX2)
+        checkCompositeOnEveryInput(&esimd::backends::compositeOverBlackToBgra_avx2);
+#endif
+    }
+};
+
+auto tCompositeDispatchKeepsRowPadding =
+    test("ESIMD/compositeOverBlackDispatchKeepsRowPadding") = []
+{
+    for (auto width: kSwapSizes)
+        for (auto height: {0, 1, 3})
+            for (auto srcPadding: kRowPaddings)
+                for (auto dstPadding: kRowPaddings)
+                {
+                    const auto layout = FrameLayout {width * 4 + srcPadding,
+                                                     width * 4 + dstPadding,
+                                                     width,
+                                                     height};
+                    const auto src = makePaddedFrame(layout.srcBytesPerRow, height);
+                    auto got = makeUnwritten(layout.dstBytesPerRow * height);
+                    esimd::compositeOverBlackToBgra(src.data(),
+                                                    layout.srcBytesPerRow,
+                                                    got.data(),
+                                                    layout.dstBytesPerRow,
+                                                    width,
+                                                    height);
+                    check(got == compositeReference(src, layout, got.size()));
+                }
+};
+
 auto tConvertBgraToRgbaMatchesReference =
     test("ESIMD/convertBgraToRgbaMatchesReference") = []
 {

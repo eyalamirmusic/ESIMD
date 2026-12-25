@@ -79,6 +79,12 @@ struct Neon
                 vminq_u8(vreinterpretq_u8_u32(v), vreinterpretq_u8_u32(o.v)))};
         }
 
+        U32 multiplyHalves(U32 o) const
+        {
+            return {vreinterpretq_u32_u16(
+                vmulq_u16(vreinterpretq_u16_u32(v), vreinterpretq_u16_u32(o.v)))};
+        }
+
         U32 repeatTopByte() const
         {
             const auto bytes = vreinterpretq_u8_u32(v);
@@ -102,6 +108,48 @@ struct Neon
 
         uint32x4_t v;
         static constexpr int lanes = 4;
+    };
+
+    // Sixteen 8-bit pixels, one vector per channel. Only this backend has it: ld4
+    // and st4 split and rejoin the channels at no extra cost, and there is no
+    // counterpart elsewhere. A kernel that uses it needs a U32 path too.
+    struct BytePlanes
+    {
+        static BytePlanes load(const std::uint8_t* p)
+        {
+            const auto planes = vld4q_u8(p);
+            return {planes.val[0], planes.val[1], planes.val[2], planes.val[3]};
+        }
+
+        static void store(std::uint8_t* p, const BytePlanes& a)
+        {
+            const auto planes =
+                uint8x16x4_t {{a.first, a.second, a.third, a.fourth}};
+            vst4q_u8(p, planes);
+        }
+
+        static uint8x16_t broadcast(std::uint8_t x) { return vdupq_n_u8(x); }
+
+        static bool allEqual(uint8x16_t a, uint8x16_t b)
+        {
+            return vminvq_u8(vceqq_u8(a, b)) != 0;
+        }
+
+        // (a * b + 127) / 255 in each byte: with t = a * b + 128 that is
+        // (t + (t >> 8)) >> 8, and each rounding shift adds the 128 itself.
+        static uint8x16_t scale(uint8x16_t a, uint8x16_t b)
+        {
+            const auto low = vmull_u8(vget_low_u8(a), vget_low_u8(b));
+            const auto high = vmull_high_u8(a, b);
+            return vraddhn_high_u16(
+                vraddhn_u16(low, vrshrq_n_u16(low, 8)), high, vrshrq_n_u16(high, 8));
+        }
+
+        uint8x16_t first;
+        uint8x16_t second;
+        uint8x16_t third;
+        uint8x16_t fourth;
+        static constexpr int pixels = 16;
     };
 
     static int floorToInt(float x) { return static_cast<int>(std::floor(x)); }

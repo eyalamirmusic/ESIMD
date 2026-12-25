@@ -51,6 +51,25 @@ UnpremultiplyFn pickUnpremultiplyRgba8() noexcept
 #endif
 }
 
+using CompositeFn = void (*)(const std::uint8_t*, std::uint8_t*, int);
+
+CompositeFn pickCompositeOverBlackToBgra() noexcept
+{
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return &backends::compositeOverBlackToBgra_avx2;
+#endif
+    return &backends::compositeOverBlackToBgra_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &backends::compositeOverBlackToBgra_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::compositeOverBlackToBgra_wasm;
+#else
+    return &backends::compositeOverBlackToBgra_scalar;
+#endif
+}
+
 using ResizeFn = void (*)(const std::uint8_t*, int, int, std::uint8_t*, int, int);
 
 ResizeFn pickResizeBilinear() noexcept
@@ -239,6 +258,21 @@ void unpremultiplyRgba8(const std::uint8_t* in, std::uint8_t* out, int pixelCoun
 {
     static const UnpremultiplyFn fn = pickUnpremultiplyRgba8();
     fn(in, out, pixelCount);
+}
+
+void compositeOverBlackToBgra(const std::uint8_t* src,
+                              int srcBytesPerRow,
+                              std::uint8_t* dst,
+                              int dstBytesPerRow,
+                              int width,
+                              int height)
+{
+    static const CompositeFn fn = pickCompositeOverBlackToBgra();
+
+    for (auto y = 0; y < height; ++y)
+        fn(src + static_cast<std::ptrdiff_t>(y) * srcBytesPerRow,
+           dst + static_cast<std::ptrdiff_t>(y) * dstBytesPerRow,
+           width);
 }
 
 void convertBgraToRgba(const std::uint8_t* src,

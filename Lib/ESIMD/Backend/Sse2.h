@@ -75,6 +75,7 @@ struct Sse2
         }
 
         U32 minBytes(U32 o) const { return {_mm_min_epu8(v, o.v)}; }
+        U32 multiplyHalves(U32 o) const { return {_mm_mullo_epi16(v, o.v)}; }
 
         U32 repeatTopByte() const
         {

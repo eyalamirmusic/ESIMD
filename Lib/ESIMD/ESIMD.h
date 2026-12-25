@@ -30,6 +30,18 @@ void swapRedBlue(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
 // overlap.
 void unpremultiplyRgba8(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
 
+// Composite straight-alpha RGBA8 rows over black into opaque BGRA8 rows, the
+// layout video encoders take. Each colour c of a pixel with alpha a becomes
+// (c * a + 127) / 255 in integer arithmetic, and the alpha written is 255. Rows
+// are `srcBytesPerRow` and `dstBytesPerRow` apart (both >= width*4); padding
+// after a `dst` row is never written. `src` and `dst` must not overlap.
+void compositeOverBlackToBgra(const std::uint8_t* src,
+                              int srcBytesPerRow,
+                              std::uint8_t* dst,
+                              int dstBytesPerRow,
+                              int width,
+                              int height);
+
 // Convert a BGRA8 camera frame to tightly-packed RGBA8 in one pass: swap
 // red/blue and drop any trailing row padding. `src` rows are `srcBytesPerRow`
 // apart (>= width*4); `dst` holds width*height*4 bytes with no padding. This

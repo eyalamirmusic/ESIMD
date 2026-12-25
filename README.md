@@ -7,11 +7,12 @@ configuration, architecture and instruction set.
 It has two halves:
 
 - **Array-at-a-time kernels** (`ESIMD/ESIMD.h`). Image kernels over tightly
-  packed RGBA8 — red/blue swap, BGRA-to-RGBA conversion, unpremultiply, bilinear
-  resize, inverse affine warp, mirrored crop — and elementwise float-array
-  primitives (`add`, `subtract`, `multiply`, `multiplyByScalar`, `multiplyAdd`,
-  `lerp`) with two reductions (`sumOfSquares`, `peakAbs`). The swap, conversion,
-  unpremultiply, resize and warp each select a backend once, behind a function
+  packed RGBA8 — red/blue swap, BGRA-to-RGBA conversion, unpremultiply,
+  compositing over black to BGRA (with row strides), bilinear resize, inverse
+  affine warp, mirrored crop — and elementwise float-array primitives (`add`,
+  `subtract`, `multiply`, `multiplyByScalar`, `multiplyAdd`, `lerp`) with two
+  reductions (`sumOfSquares`, `peakAbs`). The swap, conversion, unpremultiply,
+  composite, resize and warp each select a backend once, behind a function
   pointer: SSE2 on x86-64 (AVX2 on a CPU that has it), NEON on arm64, SIMD128 on
   WebAssembly, scalar elsewhere. The library compiles its own code at full
   optimization in every configuration, with FMA contraction and fast-math off,

@@ -77,6 +77,14 @@ struct Scalar
             return {smaller};
         }
 
+        // The low 16 bits of each product of unsigned 16-bit halves, two to a lane.
+        U32 multiplyHalves(U32 o) const
+        {
+            const auto low = ((v & 0xFFFFu) * (o.v & 0xFFFFu)) & 0xFFFFu;
+            const auto high = (v >> 16) * (o.v >> 16);
+            return {low | (high << 16)};
+        }
+
         // Each lane's bits 24..31 copied to all four of its bytes.
         U32 repeatTopByte() const { return {(v >> 24) * 0x01010101u}; }
 

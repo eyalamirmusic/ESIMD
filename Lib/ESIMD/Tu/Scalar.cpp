@@ -1,5 +1,6 @@
 #include "../Backend/Scalar.h"
 #include "../Backends.h"
+#include "../Kernels/CompositeOverBlack.h"
 #include "../Kernels/FindByte.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/ResizeBilinear.h"
@@ -22,6 +23,13 @@ void unpremultiplyRgba8_scalar(const std::uint8_t* in,
                                int pixelCount)
 {
     kernels::unpremultiplyRgba8Impl<backend::Scalar>(in, out, pixelCount);
+}
+
+void compositeOverBlackToBgra_scalar(const std::uint8_t* in,
+                                     std::uint8_t* out,
+                                     int pixelCount)
+{
+    kernels::compositeOverBlackToBgraImpl<backend::Scalar>(in, out, pixelCount);
 }
 
 void resizeBilinear_scalar(const std::uint8_t* src,

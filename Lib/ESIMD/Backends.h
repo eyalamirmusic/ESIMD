@@ -19,6 +19,9 @@ void swapRedBlue_scalar(const std::uint8_t* in, std::uint8_t* out, int pixelCoun
 void unpremultiplyRgba8_scalar(const std::uint8_t* in,
                                std::uint8_t* out,
                                int pixelCount);
+void compositeOverBlackToBgra_scalar(const std::uint8_t* in,
+                                     std::uint8_t* out,
+                                     int pixelCount);
 
 void resizeBilinear_scalar(const std::uint8_t* src,
                            int srcWidth,
@@ -54,6 +57,9 @@ void swapRedBlue_sse2(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 void unpremultiplyRgba8_sse2(const std::uint8_t* in,
                              std::uint8_t* out,
                              int pixelCount);
+void compositeOverBlackToBgra_sse2(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount);
 void resizeBilinear_sse2(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -84,6 +90,9 @@ void swapRedBlue_avx2(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 void unpremultiplyRgba8_avx2(const std::uint8_t* in,
                              std::uint8_t* out,
                              int pixelCount);
+void compositeOverBlackToBgra_avx2(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount);
 void resizeBilinear_avx2(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -126,6 +135,9 @@ void swapRedBlue_neon(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 void unpremultiplyRgba8_neon(const std::uint8_t* in,
                              std::uint8_t* out,
                              int pixelCount);
+void compositeOverBlackToBgra_neon(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount);
 void resizeBilinear_neon(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,
@@ -160,6 +172,9 @@ void swapRedBlue_wasm(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
 void unpremultiplyRgba8_wasm(const std::uint8_t* in,
                              std::uint8_t* out,
                              int pixelCount);
+void compositeOverBlackToBgra_wasm(const std::uint8_t* in,
+                                   std::uint8_t* out,
+                                   int pixelCount);
 void resizeBilinear_wasm(const std::uint8_t* src,
                          int srcWidth,
                          int srcHeight,

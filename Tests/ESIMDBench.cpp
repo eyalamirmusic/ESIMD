@@ -484,6 +484,100 @@ void benchUnpremultiply(const char* name, Opacity opacity)
     std::printf("\n");
 }
 
+SwapFn baselineComposite()
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    return &esimd::backends::compositeOverBlackToBgra_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &esimd::backends::compositeOverBlackToBgra_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::compositeOverBlackToBgra_wasm;
+#else
+    return &esimd::backends::compositeOverBlackToBgra_scalar;
+#endif
+}
+
+// What a caller would write by hand, left open to auto-vectorization: the
+// kernel has to beat what the compiler makes of this.
+void plainComposite(const std::uint8_t* src,
+                    int srcStride,
+                    std::uint8_t* dst,
+                    int dstStride,
+                    int width,
+                    int height)
+{
+    for (auto y = 0; y < height; ++y)
+    {
+        const auto* s = src + y * srcStride;
+        auto* d = dst + y * dstStride;
+
+        for (auto x = 0; x < width; ++x)
+        {
+            auto r = s[x * 4 + 0];
+            auto g = s[x * 4 + 1];
+            auto b = s[x * 4 + 2];
+            auto a = s[x * 4 + 3];
+
+            auto overBlack = [&](std::uint8_t c) -> std::uint8_t
+            { return static_cast<std::uint8_t>((c * a + 127) / 255); };
+
+            d[x * 4 + 0] = overBlack(b);
+            d[x * 4 + 1] = overBlack(g);
+            d[x * 4 + 2] = overBlack(r);
+            d[x * 4 + 3] = 255;
+        }
+    }
+}
+
+Pixels makeStraight(Opacity opacity, int pixelCount)
+{
+    auto data = makeBuffer(pixelCount * 4);
+    for (int pixel = 0; pixel < pixelCount; ++pixel)
+        data[pixel * 4 + 3] = static_cast<std::uint8_t>(benchAlpha(opacity, pixel));
+    return data;
+}
+
+void benchComposite(const char* name, Opacity opacity)
+{
+    constexpr auto width = 1024;
+    constexpr auto height = 1024;
+    constexpr auto stride = width * 4;
+    constexpr auto count = width * height;
+    constexpr auto iters = 400;
+    auto src = makeStraight(opacity, count);
+    auto dst = Pixels(src.size());
+
+    const auto time = [&](auto&& run)
+    { return timeMs(iters, src.data(), src.size(), dst.data(), run); };
+
+    const auto plainMs = time(
+        [&]
+        { plainComposite(src.data(), stride, dst.data(), stride, width, height); });
+    std::printf("  %-11s | plain %8.3f ms %7.1f Mpix/s",
+                name,
+                plainMs,
+                perSec(count, plainMs));
+
+    const auto row = [&](const char* backend, SwapFn fn)
+    {
+        const auto ms = time(
+            [&]
+            {
+                for (int y = 0; y < height; ++y)
+                    fn(src.data() + y * stride, dst.data() + y * stride, width);
+            });
+        report(backend, count, ms, plainMs, "Mpix/s");
+    };
+
+    row("scalar", &esimd::backends::compositeOverBlackToBgra_scalar);
+    row(baselineName(), baselineComposite());
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+        row("avx2", &esimd::backends::compositeOverBlackToBgra_avx2);
+#endif
+    std::printf("\n");
+}
+
 void benchArrayOps(int count)
 {
     auto a = makeFloats(count, 17, 1);
@@ -891,6 +985,11 @@ int main(int argc, char** argv)
     benchUnpremultiply("opaque", Opacity::Opaque);
     benchUnpremultiply("translucent", Opacity::Translucent);
     benchUnpremultiply("mixed", Opacity::Mixed);
+
+    std::printf("\ncompositeOverBlackToBgra (plain loop vs ESIMD, 1024x1024):\n");
+    benchComposite("opaque", Opacity::Opaque);
+    benchComposite("translucent", Opacity::Translucent);
+    benchComposite("mixed", Opacity::Mixed);
 
     std::printf("\nfindFirst (quote, backslash or control char at the end):\n");
     for (int count: {64, 4096, 1'000'000})
