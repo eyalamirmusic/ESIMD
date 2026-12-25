@@ -28,6 +28,10 @@
 // once per ISA into separate translation units, the way Tu/Avx2.cpp already
 // does, rather than paying an indirect call per vector.
 
+#include <array>
+#include <cmath>
+#include <cstddef>
+
 // WebAssembly is tested first: Emscripten's SSE/AVX emulation headers define
 // __SSE2__ and __AVX2__ under -msse2 / -mavx2, and SIMD128 is what they lower
 // to anyway.
@@ -57,10 +61,14 @@ namespace esimd
 /*
 A vector of floats, one register wide.
 
-Deliberately small: load, store, broadcast, arithmetic, min/max and a
-horizontal sum. That is everything a convolution, a depthwise pass, a fused
-activation and a fully-connected head need, and every one of them maps to a
-single instruction on every backend below.
+Deliberately small: load, store, broadcast, arithmetic, square root, min/max, a
+horizontal sum, and the lane rearrangements (interleave, deinterleave, reverse,
+and the free function `transpose`) that a kernel over packed pairs needs. Each
+is one instruction or a short fixed sequence on every SIMD backend below.
+
+The rearrangements are defined over the WHOLE register, not per 128-bit half as
+the AVX unpack and shuffle instructions are, so a kernel written once against
+`lanes` means the same thing at every width.
 
 `loadBroadcast` is the one that looks redundant next to `broadcast` and is not.
 An outer-product microkernel - the shape a convolution takes once its weights
@@ -106,6 +114,35 @@ struct F32
         return {wasm_f32x4_add(v, wasm_f32x4_mul(a.v, b.v))};
     }
 
+    F32 fnma(F32 a, F32 b) const
+    {
+        return {wasm_f32x4_sub(v, wasm_f32x4_mul(a.v, b.v))};
+    }
+
+    static F32 sqrt(F32 a) { return {wasm_f32x4_sqrt(a.v)}; }
+
+    static F32 interleaveLow(F32 a, F32 b)
+    {
+        return {wasm_i32x4_shuffle(a.v, b.v, 0, 4, 1, 5)};
+    }
+
+    static F32 interleaveHigh(F32 a, F32 b)
+    {
+        return {wasm_i32x4_shuffle(a.v, b.v, 2, 6, 3, 7)};
+    }
+
+    static F32 deinterleaveEven(F32 a, F32 b)
+    {
+        return {wasm_i32x4_shuffle(a.v, b.v, 0, 2, 4, 6)};
+    }
+
+    static F32 deinterleaveOdd(F32 a, F32 b)
+    {
+        return {wasm_i32x4_shuffle(a.v, b.v, 1, 3, 5, 7)};
+    }
+
+    F32 reverse() const { return {wasm_i32x4_shuffle(v, v, 3, 2, 1, 0)}; }
+
     float reduceAdd() const
     {
         const auto sum = wasm_f32x4_add(v, wasm_i32x4_shuffle(v, v, 2, 3, 2, 3));
@@ -133,6 +170,47 @@ struct F32
 
     // this + a * b, as one instruction.
     F32 fma(F32 a, F32 b) const { return {_mm512_fmadd_ps(a.v, b.v, v)}; }
+
+    // this - a * b, as one instruction.
+    F32 fnma(F32 a, F32 b) const { return {_mm512_fnmadd_ps(a.v, b.v, v)}; }
+
+    static F32 sqrt(F32 a) { return {_mm512_sqrt_ps(a.v)}; }
+
+    // In a two-source permute, indices 16 to 31 select from b.
+    static F32 interleaveLow(F32 a, F32 b)
+    {
+        const auto indices = _mm512_setr_epi32(
+            0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23);
+        return {_mm512_permutex2var_ps(a.v, indices, b.v)};
+    }
+
+    static F32 interleaveHigh(F32 a, F32 b)
+    {
+        const auto indices = _mm512_setr_epi32(
+            8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31);
+        return {_mm512_permutex2var_ps(a.v, indices, b.v)};
+    }
+
+    static F32 deinterleaveEven(F32 a, F32 b)
+    {
+        const auto indices = _mm512_setr_epi32(
+            0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30);
+        return {_mm512_permutex2var_ps(a.v, indices, b.v)};
+    }
+
+    static F32 deinterleaveOdd(F32 a, F32 b)
+    {
+        const auto indices = _mm512_setr_epi32(
+            1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31);
+        return {_mm512_permutex2var_ps(a.v, indices, b.v)};
+    }
+
+    F32 reverse() const
+    {
+        const auto indices =
+            _mm512_setr_epi32(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
+        return {_mm512_permutexvar_ps(indices, v)};
+    }
 
     float reduceAdd() const { return _mm512_reduce_add_ps(v); }
 
@@ -166,6 +244,53 @@ struct F32
 #endif
     }
 
+    F32 fnma(F32 a, F32 b) const
+    {
+#if defined(__FMA__) || defined(_MSC_VER)
+        return {_mm256_fnmadd_ps(a.v, b.v, v)};
+#else
+        return {_mm256_sub_ps(v, _mm256_mul_ps(a.v, b.v))};
+#endif
+    }
+
+    static F32 sqrt(F32 a) { return {_mm256_sqrt_ps(a.v)}; }
+
+    static F32 interleaveLow(F32 a, F32 b)
+    {
+        const auto low = _mm256_unpacklo_ps(a.v, b.v);
+        const auto high = _mm256_unpackhi_ps(a.v, b.v);
+        return {_mm256_permute2f128_ps(low, high, 0x20)};
+    }
+
+    static F32 interleaveHigh(F32 a, F32 b)
+    {
+        const auto low = _mm256_unpacklo_ps(a.v, b.v);
+        const auto high = _mm256_unpackhi_ps(a.v, b.v);
+        return {_mm256_permute2f128_ps(low, high, 0x31)};
+    }
+
+    static F32 deinterleaveEven(F32 a, F32 b)
+    {
+        const auto halves = _mm256_shuffle_ps(a.v, b.v, _MM_SHUFFLE(2, 0, 2, 0));
+        const auto pairs = _mm256_castps_pd(halves);
+        const auto ordered = _mm256_permute4x64_pd(pairs, _MM_SHUFFLE(3, 1, 2, 0));
+        return {_mm256_castpd_ps(ordered)};
+    }
+
+    static F32 deinterleaveOdd(F32 a, F32 b)
+    {
+        const auto halves = _mm256_shuffle_ps(a.v, b.v, _MM_SHUFFLE(3, 1, 3, 1));
+        const auto pairs = _mm256_castps_pd(halves);
+        const auto ordered = _mm256_permute4x64_pd(pairs, _MM_SHUFFLE(3, 1, 2, 0));
+        return {_mm256_castpd_ps(ordered)};
+    }
+
+    F32 reverse() const
+    {
+        const auto indices = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0);
+        return {_mm256_permutevar8x32_ps(v, indices)};
+    }
+
     float reduceAdd() const
     {
         const auto low = _mm256_castps256_ps128(v);
@@ -196,6 +321,24 @@ struct F32
     static F32 max(F32 a, F32 b) { return {_mm_max_ps(a.v, b.v)}; }
 
     F32 fma(F32 a, F32 b) const { return {_mm_add_ps(v, _mm_mul_ps(a.v, b.v))}; }
+    F32 fnma(F32 a, F32 b) const { return {_mm_sub_ps(v, _mm_mul_ps(a.v, b.v))}; }
+
+    static F32 sqrt(F32 a) { return {_mm_sqrt_ps(a.v)}; }
+
+    static F32 interleaveLow(F32 a, F32 b) { return {_mm_unpacklo_ps(a.v, b.v)}; }
+    static F32 interleaveHigh(F32 a, F32 b) { return {_mm_unpackhi_ps(a.v, b.v)}; }
+
+    static F32 deinterleaveEven(F32 a, F32 b)
+    {
+        return {_mm_shuffle_ps(a.v, b.v, _MM_SHUFFLE(2, 0, 2, 0))};
+    }
+
+    static F32 deinterleaveOdd(F32 a, F32 b)
+    {
+        return {_mm_shuffle_ps(a.v, b.v, _MM_SHUFFLE(3, 1, 3, 1))};
+    }
+
+    F32 reverse() const { return {_mm_shuffle_ps(v, v, _MM_SHUFFLE(0, 1, 2, 3))}; }
 
     float reduceAdd() const
     {
@@ -224,6 +367,20 @@ struct F32
     static F32 max(F32 a, F32 b) { return {vmaxq_f32(a.v, b.v)}; }
 
     F32 fma(F32 a, F32 b) const { return {vfmaq_f32(v, a.v, b.v)}; }
+    F32 fnma(F32 a, F32 b) const { return {vfmsq_f32(v, a.v, b.v)}; }
+
+    static F32 sqrt(F32 a) { return {vsqrtq_f32(a.v)}; }
+
+    static F32 interleaveLow(F32 a, F32 b) { return {vzip1q_f32(a.v, b.v)}; }
+    static F32 interleaveHigh(F32 a, F32 b) { return {vzip2q_f32(a.v, b.v)}; }
+    static F32 deinterleaveEven(F32 a, F32 b) { return {vuzp1q_f32(a.v, b.v)}; }
+    static F32 deinterleaveOdd(F32 a, F32 b) { return {vuzp2q_f32(a.v, b.v)}; }
+
+    F32 reverse() const
+    {
+        const auto swapped = vrev64q_f32(v);
+        return {vextq_f32(swapped, swapped, 2)};
+    }
 
     float reduceAdd() const { return vaddvq_f32(v); }
 
@@ -309,6 +466,44 @@ struct F32
         return result;
     }
 
+    F32 fnma(F32 a, F32 b) const
+    {
+        F32 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = v[i] - a.v[i] * b.v[i];
+        return result;
+    }
+
+    static F32 sqrt(F32 a)
+    {
+        F32 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = std::sqrt(a.v[i]);
+        return result;
+    }
+
+    static F32 interleaveLow(F32 a, F32 b)
+    {
+        return {{a.v[0], b.v[0], a.v[1], b.v[1]}};
+    }
+
+    static F32 interleaveHigh(F32 a, F32 b)
+    {
+        return {{a.v[2], b.v[2], a.v[3], b.v[3]}};
+    }
+
+    static F32 deinterleaveEven(F32 a, F32 b)
+    {
+        return {{a.v[0], a.v[2], b.v[0], b.v[2]}};
+    }
+
+    static F32 deinterleaveOdd(F32 a, F32 b)
+    {
+        return {{a.v[1], a.v[3], b.v[1], b.v[3]}};
+    }
+
+    F32 reverse() const { return {{v[3], v[2], v[1], v[0]}}; }
+
     float reduceAdd() const
     {
         auto sum = 0.f;
@@ -352,6 +547,35 @@ struct F64
         return {wasm_f64x2_add(v, wasm_f64x2_mul(a.v, b.v))};
     }
 
+    F64 fnma(F64 a, F64 b) const
+    {
+        return {wasm_f64x2_sub(v, wasm_f64x2_mul(a.v, b.v))};
+    }
+
+    static F64 sqrt(F64 a) { return {wasm_f64x2_sqrt(a.v)}; }
+
+    static F64 interleaveLow(F64 a, F64 b)
+    {
+        return {wasm_i64x2_shuffle(a.v, b.v, 0, 2)};
+    }
+
+    static F64 interleaveHigh(F64 a, F64 b)
+    {
+        return {wasm_i64x2_shuffle(a.v, b.v, 1, 3)};
+    }
+
+    static F64 deinterleaveEven(F64 a, F64 b)
+    {
+        return {wasm_i64x2_shuffle(a.v, b.v, 0, 2)};
+    }
+
+    static F64 deinterleaveOdd(F64 a, F64 b)
+    {
+        return {wasm_i64x2_shuffle(a.v, b.v, 1, 3)};
+    }
+
+    F64 reverse() const { return {wasm_i64x2_shuffle(v, v, 1, 0)}; }
+
     double reduceAdd() const
     {
         return wasm_f64x2_extract_lane(v, 0) + wasm_f64x2_extract_lane(v, 1);
@@ -377,6 +601,40 @@ struct F64
     static F64 max(F64 a, F64 b) { return {_mm512_max_pd(a.v, b.v)}; }
 
     F64 fma(F64 a, F64 b) const { return {_mm512_fmadd_pd(a.v, b.v, v)}; }
+    F64 fnma(F64 a, F64 b) const { return {_mm512_fnmadd_pd(a.v, b.v, v)}; }
+
+    static F64 sqrt(F64 a) { return {_mm512_sqrt_pd(a.v)}; }
+
+    // In a two-source permute, indices 8 to 15 select from b.
+    static F64 interleaveLow(F64 a, F64 b)
+    {
+        const auto indices = _mm512_setr_epi64(0, 8, 1, 9, 2, 10, 3, 11);
+        return {_mm512_permutex2var_pd(a.v, indices, b.v)};
+    }
+
+    static F64 interleaveHigh(F64 a, F64 b)
+    {
+        const auto indices = _mm512_setr_epi64(4, 12, 5, 13, 6, 14, 7, 15);
+        return {_mm512_permutex2var_pd(a.v, indices, b.v)};
+    }
+
+    static F64 deinterleaveEven(F64 a, F64 b)
+    {
+        const auto indices = _mm512_setr_epi64(0, 2, 4, 6, 8, 10, 12, 14);
+        return {_mm512_permutex2var_pd(a.v, indices, b.v)};
+    }
+
+    static F64 deinterleaveOdd(F64 a, F64 b)
+    {
+        const auto indices = _mm512_setr_epi64(1, 3, 5, 7, 9, 11, 13, 15);
+        return {_mm512_permutex2var_pd(a.v, indices, b.v)};
+    }
+
+    F64 reverse() const
+    {
+        const auto indices = _mm512_setr_epi64(7, 6, 5, 4, 3, 2, 1, 0);
+        return {_mm512_permutexvar_pd(indices, v)};
+    }
 
     double reduceAdd() const { return _mm512_reduce_add_pd(v); }
 
@@ -408,6 +666,48 @@ struct F64
 #endif
     }
 
+    F64 fnma(F64 a, F64 b) const
+    {
+#if defined(__FMA__) || defined(_MSC_VER)
+        return {_mm256_fnmadd_pd(a.v, b.v, v)};
+#else
+        return {_mm256_sub_pd(v, _mm256_mul_pd(a.v, b.v))};
+#endif
+    }
+
+    static F64 sqrt(F64 a) { return {_mm256_sqrt_pd(a.v)}; }
+
+    static F64 interleaveLow(F64 a, F64 b)
+    {
+        const auto even = _mm256_unpacklo_pd(a.v, b.v);
+        const auto odd = _mm256_unpackhi_pd(a.v, b.v);
+        return {_mm256_permute2f128_pd(even, odd, 0x20)};
+    }
+
+    static F64 interleaveHigh(F64 a, F64 b)
+    {
+        const auto even = _mm256_unpacklo_pd(a.v, b.v);
+        const auto odd = _mm256_unpackhi_pd(a.v, b.v);
+        return {_mm256_permute2f128_pd(even, odd, 0x31)};
+    }
+
+    static F64 deinterleaveEven(F64 a, F64 b)
+    {
+        const auto even = _mm256_unpacklo_pd(a.v, b.v);
+        return {_mm256_permute4x64_pd(even, _MM_SHUFFLE(3, 1, 2, 0))};
+    }
+
+    static F64 deinterleaveOdd(F64 a, F64 b)
+    {
+        const auto odd = _mm256_unpackhi_pd(a.v, b.v);
+        return {_mm256_permute4x64_pd(odd, _MM_SHUFFLE(3, 1, 2, 0))};
+    }
+
+    F64 reverse() const
+    {
+        return {_mm256_permute4x64_pd(v, _MM_SHUFFLE(0, 1, 2, 3))};
+    }
+
     double reduceAdd() const
     {
         const auto low = _mm256_castpd256_pd128(v);
@@ -437,6 +737,16 @@ struct F64
     static F64 max(F64 a, F64 b) { return {_mm_max_pd(a.v, b.v)}; }
 
     F64 fma(F64 a, F64 b) const { return {_mm_add_pd(v, _mm_mul_pd(a.v, b.v))}; }
+    F64 fnma(F64 a, F64 b) const { return {_mm_sub_pd(v, _mm_mul_pd(a.v, b.v))}; }
+
+    static F64 sqrt(F64 a) { return {_mm_sqrt_pd(a.v)}; }
+
+    static F64 interleaveLow(F64 a, F64 b) { return {_mm_unpacklo_pd(a.v, b.v)}; }
+    static F64 interleaveHigh(F64 a, F64 b) { return {_mm_unpackhi_pd(a.v, b.v)}; }
+    static F64 deinterleaveEven(F64 a, F64 b) { return {_mm_unpacklo_pd(a.v, b.v)}; }
+    static F64 deinterleaveOdd(F64 a, F64 b) { return {_mm_unpackhi_pd(a.v, b.v)}; }
+
+    F64 reverse() const { return {_mm_shuffle_pd(v, v, _MM_SHUFFLE2(0, 1))}; }
 
     double reduceAdd() const
     {
@@ -463,6 +773,16 @@ struct F64
     static F64 max(F64 a, F64 b) { return {vmaxq_f64(a.v, b.v)}; }
 
     F64 fma(F64 a, F64 b) const { return {vfmaq_f64(v, a.v, b.v)}; }
+    F64 fnma(F64 a, F64 b) const { return {vfmsq_f64(v, a.v, b.v)}; }
+
+    static F64 sqrt(F64 a) { return {vsqrtq_f64(a.v)}; }
+
+    static F64 interleaveLow(F64 a, F64 b) { return {vzip1q_f64(a.v, b.v)}; }
+    static F64 interleaveHigh(F64 a, F64 b) { return {vzip2q_f64(a.v, b.v)}; }
+    static F64 deinterleaveEven(F64 a, F64 b) { return {vuzp1q_f64(a.v, b.v)}; }
+    static F64 deinterleaveOdd(F64 a, F64 b) { return {vuzp2q_f64(a.v, b.v)}; }
+
+    F64 reverse() const { return {vextq_f64(v, v, 1)}; }
 
     double reduceAdd() const { return vaddvq_f64(v); }
 
@@ -545,6 +865,29 @@ struct F64
         return result;
     }
 
+    F64 fnma(F64 a, F64 b) const
+    {
+        F64 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = v[i] - a.v[i] * b.v[i];
+        return result;
+    }
+
+    static F64 sqrt(F64 a)
+    {
+        F64 result {};
+        for (int i = 0; i < lanes; ++i)
+            result.v[i] = std::sqrt(a.v[i]);
+        return result;
+    }
+
+    static F64 interleaveLow(F64 a, F64 b) { return {{a.v[0], b.v[0]}}; }
+    static F64 interleaveHigh(F64 a, F64 b) { return {{a.v[1], b.v[1]}}; }
+    static F64 deinterleaveEven(F64 a, F64 b) { return {{a.v[0], b.v[0]}}; }
+    static F64 deinterleaveOdd(F64 a, F64 b) { return {{a.v[1], b.v[1]}}; }
+
+    F64 reverse() const { return {{v[1], v[0]}}; }
+
     double reduceAdd() const
     {
         auto sum = 0.0;
@@ -614,6 +957,97 @@ inline void storePartial(double* p, F64 a, int count)
     F64::store(staging, a);
     for (int i = 0; i < count && i < F64::lanes; ++i)
         p[i] = staging[i];
+}
+
+// Transposes the square of lanes in place: lane j of rows[i] becomes lane i of
+// rows[j].
+inline void transpose(std::array<F32, F32::lanes>& rows)
+{
+#if defined(ESIMD_VECTOR_AVX2)
+    // The full-width interleaves cost two instructions each here, so this works
+    // within the 128-bit halves and crosses them once, at the end.
+    const auto ab02 = _mm256_unpacklo_ps(rows[0].v, rows[1].v);
+    const auto ab13 = _mm256_unpackhi_ps(rows[0].v, rows[1].v);
+    const auto cd02 = _mm256_unpacklo_ps(rows[2].v, rows[3].v);
+    const auto cd13 = _mm256_unpackhi_ps(rows[2].v, rows[3].v);
+    const auto ef02 = _mm256_unpacklo_ps(rows[4].v, rows[5].v);
+    const auto ef13 = _mm256_unpackhi_ps(rows[4].v, rows[5].v);
+    const auto gh02 = _mm256_unpacklo_ps(rows[6].v, rows[7].v);
+    const auto gh13 = _mm256_unpackhi_ps(rows[6].v, rows[7].v);
+
+    constexpr auto lowPairs = _MM_SHUFFLE(1, 0, 1, 0);
+    constexpr auto highPairs = _MM_SHUFFLE(3, 2, 3, 2);
+    const auto abcd0 = _mm256_shuffle_ps(ab02, cd02, lowPairs);
+    const auto abcd1 = _mm256_shuffle_ps(ab02, cd02, highPairs);
+    const auto abcd2 = _mm256_shuffle_ps(ab13, cd13, lowPairs);
+    const auto abcd3 = _mm256_shuffle_ps(ab13, cd13, highPairs);
+    const auto efgh0 = _mm256_shuffle_ps(ef02, gh02, lowPairs);
+    const auto efgh1 = _mm256_shuffle_ps(ef02, gh02, highPairs);
+    const auto efgh2 = _mm256_shuffle_ps(ef13, gh13, lowPairs);
+    const auto efgh3 = _mm256_shuffle_ps(ef13, gh13, highPairs);
+
+    rows[0] = {_mm256_permute2f128_ps(abcd0, efgh0, 0x20)};
+    rows[1] = {_mm256_permute2f128_ps(abcd1, efgh1, 0x20)};
+    rows[2] = {_mm256_permute2f128_ps(abcd2, efgh2, 0x20)};
+    rows[3] = {_mm256_permute2f128_ps(abcd3, efgh3, 0x20)};
+    rows[4] = {_mm256_permute2f128_ps(abcd0, efgh0, 0x31)};
+    rows[5] = {_mm256_permute2f128_ps(abcd1, efgh1, 0x31)};
+    rows[6] = {_mm256_permute2f128_ps(abcd2, efgh2, 0x31)};
+    rows[7] = {_mm256_permute2f128_ps(abcd3, efgh3, 0x31)};
+#elif defined(ESIMD_VECTOR_AVX512)
+    // Each round of interleaving row i with row i + lanes / 2 rotates the bits
+    // of an element's (row, lane) index by one; log2(lanes) rounds swap the two.
+    constexpr auto half = std::size_t {F32::lanes / 2};
+    for (int span = 1; span < F32::lanes; span *= 2)
+    {
+        const auto previous = rows;
+        for (std::size_t i = 0; i < half; ++i)
+        {
+            rows[2 * i] = F32::interleaveLow(previous[i], previous[i + half]);
+            rows[2 * i + 1] = F32::interleaveHigh(previous[i], previous[i + half]);
+        }
+    }
+#else
+    const auto ac01 = F32::interleaveLow(rows[0], rows[2]);
+    const auto ac23 = F32::interleaveHigh(rows[0], rows[2]);
+    const auto bd01 = F32::interleaveLow(rows[1], rows[3]);
+    const auto bd23 = F32::interleaveHigh(rows[1], rows[3]);
+    rows[0] = F32::interleaveLow(ac01, bd01);
+    rows[1] = F32::interleaveHigh(ac01, bd01);
+    rows[2] = F32::interleaveLow(ac23, bd23);
+    rows[3] = F32::interleaveHigh(ac23, bd23);
+#endif
+}
+
+inline void transpose(std::array<F64, F64::lanes>& rows)
+{
+#if defined(ESIMD_VECTOR_AVX2)
+    const auto ab02 = _mm256_unpacklo_pd(rows[0].v, rows[1].v);
+    const auto ab13 = _mm256_unpackhi_pd(rows[0].v, rows[1].v);
+    const auto cd02 = _mm256_unpacklo_pd(rows[2].v, rows[3].v);
+    const auto cd13 = _mm256_unpackhi_pd(rows[2].v, rows[3].v);
+
+    rows[0] = {_mm256_permute2f128_pd(ab02, cd02, 0x20)};
+    rows[1] = {_mm256_permute2f128_pd(ab13, cd13, 0x20)};
+    rows[2] = {_mm256_permute2f128_pd(ab02, cd02, 0x31)};
+    rows[3] = {_mm256_permute2f128_pd(ab13, cd13, 0x31)};
+#elif defined(ESIMD_VECTOR_AVX512)
+    constexpr auto half = std::size_t {F64::lanes / 2};
+    for (int span = 1; span < F64::lanes; span *= 2)
+    {
+        const auto previous = rows;
+        for (std::size_t i = 0; i < half; ++i)
+        {
+            rows[2 * i] = F64::interleaveLow(previous[i], previous[i + half]);
+            rows[2 * i + 1] = F64::interleaveHigh(previous[i], previous[i + half]);
+        }
+    }
+#else
+    const auto low = F64::interleaveLow(rows[0], rows[1]);
+    const auto high = F64::interleaveHigh(rows[0], rows[1]);
+    rows[0] = low;
+    rows[1] = high;
+#endif
 }
 
 } // namespace esimd
