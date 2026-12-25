@@ -134,7 +134,8 @@ The array half, bottom up:
   `hasAvx512`, always false off x86-64, wasm included), declared in the public `Cpu.h`;
   `Dispatch/Cpu.h` only forwards to it for existing includes.
   `Dispatch.cpp` is the public entry points, each resolving its backend once
-  into a function pointer; only the math functions go above AVX2. That pointer is
+  into a function pointer; only the math functions go above AVX2, and only if
+  `shouldDispatchAvx512` (`CpuFeatures.h`), stricter than `hasAvx512`. That pointer is
   a deliberate, non-inlinable boundary between baseline and AVX2/AVX-512 code.
 - `Backends.h` — the per-backend entry points, and the one header where
   per-architecture conditionals are allowed. The public interface carries

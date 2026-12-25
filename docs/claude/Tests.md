@@ -6,7 +6,9 @@ zero, sub-lane, exact multiples and odd remainders — and the dispatched entry
 points against the oracle again. An AVX2 case self-skips on a CPU without it, and
 so does `ESIMD/avx512MathMatchesScalar`, which checks the seven AVX-512 math
 functions. The skip is silent: a pass does not show that the tier ran (the
-benchmark's header line says whether the CPU has it).
+benchmark's header line says whether the CPU has it, not whether the dispatcher
+uses it). `ESIMD/avx512DispatchNeedsFullClock` checks that choice on made-up
+feature sets, so it runs on every machine.
 `ESIMD/vectorMatchesScalarLoop` and `ESIMD/doubleVectorMatchesScalarLoop`
 exercise `Vector.h` at the test target's own width, with exact small-integer
 values so a fused and an unfused multiply-add agree, as do

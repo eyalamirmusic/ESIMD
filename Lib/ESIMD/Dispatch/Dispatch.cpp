@@ -1,5 +1,6 @@
 #include "../Backends.h"
 #include "../ESIMD.h"
+#include "CpuFeatures.h"
 
 // Public entry points of the dispatched kernels. Each resolves the best available backend
 // once (CPUID on x86-64, fixed on every other architecture, and fixed at build
@@ -130,7 +131,7 @@ MathBackend pickMathBackend() noexcept
 {
 #if defined(__x86_64__) || defined(_M_X64)
 #if defined(ESIMD_HAS_AVX512)
-    if (cpu::hasAvx512())
+    if (cpu::shouldDispatchAvx512())
         return {&backends::exp_avx512,
                 &backends::exp2_avx512,
                 &backends::log_avx512,

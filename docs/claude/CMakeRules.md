@@ -43,6 +43,17 @@ happens to be inconvenient:
   cl and clang-cl, `-mavx512f -mavx512bw -mavx512dq -mavx512vl` elsewhere, the
   features `hasAvx512` checks. There is deliberately no consumer-facing AVX-512
   helper.
+- **AVX-512 is dispatched to only where it runs at full clock** (a rule of the
+  dispatcher, not of the CMake): Intel's first AVX-512 generation (Skylake-X,
+  Skylake-SP, Cascade Lake, Cooper Lake) lowers the core's frequency while heavy
+  512-bit code runs and for about 2 ms after, which slows everything else on that
+  core, so a library called in short bursts can lose more than it gains.
+  `Dispatch.cpp` therefore asks `shouldDispatchAvx512`, never `hasAvx512`. It
+  also requires AVX512_VBMI2, which no kernel uses: those CPUs lack it, and
+  Intel from Ice Lake and AMD from Zen 4 have it. The public `hasAvx512` stays
+  plain capability, which is what the tests need to call the AVX-512 entry
+  points directly. The decision is a pure function in the internal
+  `Dispatch/CpuFeatures.h`, tested with made-up feature sets.
 - **Internal linkage for everything an ISA file instantiates**: every header
   under `Backend/` and `Kernels/` wraps its contents in an anonymous namespace.
   An ISA file instantiates the kernels for its own backend and for `Scalar`
