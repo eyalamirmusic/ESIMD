@@ -144,6 +144,24 @@ void cos(const float* a, float* out, int count);
 // out[i] = tanh(a[i])
 void tanh(const float* a, float* out, int count);
 
+// Faster, less accurate sin and cos, with the same guarantee of bit-identical
+// results everywhere. For |x| <= 65536, measured over every float:
+//
+//   fastSin is within 3.7 ULP, or within 1e-9 beside a multiple of pi, where
+//   the result nearly cancels to zero;
+//   fastCos is within 2.3e-7 (2.9 ULP while |cos x| > 0.5). That is an absolute
+//   bound: a result near zero can lose its relative accuracy, and even its sign.
+//
+// Past 65536 they stay within 2.2e-6 absolute up to 205000, then the error grows
+// as it does for sin and cos, still within [-1, 1]. The special values are those
+// of sin and cos, except that a signalling NaN comes back quiet.
+
+// out[i] = sin(a[i]), approximately
+void fastSin(const float* a, float* out, int count);
+
+// out[i] = cos(a[i]), approximately
+void fastCos(const float* a, float* out, int count);
+
 // --- Float-array reductions ---
 //
 // Unlike the elementwise primitives, a reduction has an accumulation order.

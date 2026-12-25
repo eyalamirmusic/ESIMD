@@ -137,6 +137,20 @@ void tanh(Dst& dst)
     tanh(dst.data(), dst.data(), (int) dst.size());
 }
 
+// dst[i] = sin(dst[i]), faster and less accurate; see ESIMD.h
+template <MutableFloatBuffer Dst>
+void fastSin(Dst& dst)
+{
+    fastSin(dst.data(), dst.data(), (int) dst.size());
+}
+
+// dst[i] = cos(dst[i]), faster and less accurate; see ESIMD.h
+template <MutableFloatBuffer Dst>
+void fastCos(Dst& dst)
+{
+    fastCos(dst.data(), dst.data(), (int) dst.size());
+}
+
 // sum(src[i]^2)
 template <FloatBuffer Src>
 double sumOfSquares(const Src& src)

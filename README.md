@@ -26,7 +26,8 @@ It has two halves:
   Same dispatch as the red/blue swap (SSE2 / AVX2 / NEON / SIMD128 / scalar), and
   exact on every one of them.
 - **Math functions** (`ESIMD/ESIMD.h`). `exp`, `exp2`, `log`, `log2`, `sin`,
-  `cos` and `tanh` over float arrays, with the same runtime dispatch, plus
+  `cos` and `tanh`, and the faster, less accurate `fastSin` and `fastCos`, over
+  float arrays, with the same runtime dispatch, plus
   AVX-512 on CPUs that run it at full clock speed (Intel Ice Lake and later, AMD
   Zen 4 and later), and bit-identical on every backend and architecture (see below).
 - **Register-level vector types** (`ESIMD/Vector.h`). `esimd::F32` (floats) and
@@ -66,9 +67,9 @@ esimd::exp(in.data(), out.data(), count);  // out may equal in
 esimd::tanh(buffer);                        // Ops.h: in place on any float buffer
 ```
 
-Each of `exp`, `exp2`, `log`, `log2`, `sin`, `cos` and `tanh` maps `count`
-floats to `count` floats. They are not correctly rounded, but every backend
-returns the same bits for the same input, so a result never depends on the
+Each of `exp`, `exp2`, `log`, `log2`, `sin`, `cos`, `tanh`, `fastSin` and
+`fastCos` maps `count` floats to `count` floats. They are not correctly rounded,
+but every backend returns the same bits for the same input, so a result never depends on the
 machine, the vector width or the build. The worst-case error against the exact
 value, measured over every float input:
 
@@ -80,11 +81,20 @@ value, measured over every float input:
 | `log2` | 1.5 ULP | exact for powers of two, subnormal ones included |
 | `sin`, `cos` | 1.3 ULP | for \|x\| ≤ 65536; `sin(±0) = ±0`, `cos(0) = 1`, ±inf gives NaN |
 | `tanh` | 1.35 ULP | `tanh(±0) = ±0`; exactly ±1 from \|x\| ≈ 9.01, so `tanh(±inf) = ±1` |
+| `fastSin` | 3.7 ULP | for \|x\| ≤ 65536; beside a multiple of π, 1e-9 absolute instead; special values as `sin` |
+| `fastCos` | 2.3e-7 absolute | for \|x\| ≤ 65536; 2.9 ULP while \|cos x\| > 0.5; special values as `cos` |
+
+`fastSin` and `fastCos` are `sin` and `cos` at nearly three times the speed (0.47
+and 0.44 ns per float against 1.31 and 1.27 on an M4 Max). `fastCos` near zero is
+accurate to an absolute error only, so there it can lose its relative accuracy,
+and even its sign. Use `cos` where that matters.
 
 Past |x| = 65536 the error of `sin` and `cos` grows with |x| (about
 |x| · 2^-24 absolute) while staying within [-1, 1]; past 2^22, where
 neighbouring floats are half a radian apart, the argument is not reduced and
-they return 0 and 1. A NaN input comes back unchanged, payload included.
+they return 0 and 1. `fastSin` and `fastCos` stay within 2.2e-6 absolute up to
+|x| = 205000, then degrade the same way. A NaN input comes back unchanged,
+payload included, except that the fast pair makes a signalling NaN quiet.
 
 ## Using it
 

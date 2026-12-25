@@ -1017,14 +1017,16 @@ using Floats = EA::Vector<float>;
 
 // One math function: the scalar oracle, every other backend the running CPU
 // can execute (the dispatched entry point last), the double-precision
-// reference and the ULP bound ESIMD.h documents.
+// reference and the bounds ESIMD.h documents. A result within `absoluteBound`
+// of the exact value is not held to `ulpBound`.
 struct MathFunction
 {
     const char* name;
     MathFn scalar;
     double (*reference)(double);
     double ulpBound;
-    EA::Vector<MathFn> backends;
+    double absoluteBound = 0.0;
+    EA::Vector<MathFn> backends = {};
 };
 
 void addBackend(EA::Vector<MathFunction>& functions,
@@ -1050,6 +1052,16 @@ EA::Vector<MathFunction> mathFunctions()
     functions.add({"cos", &cos_scalar, [](double x) { return std::cos(x); }, 1.3});
     functions.add(
         {"tanh", &tanh_scalar, [](double x) { return std::tanh(x); }, 1.35});
+    functions.add({"fastSin",
+                   &fastSin_scalar,
+                   [](double x) { return std::sin(x); },
+                   3.7,
+                   1e-9});
+    functions.add({"fastCos",
+                   &fastCos_scalar,
+                   [](double x) { return std::cos(x); },
+                   0.0,
+                   2.3e-7});
 
 #if defined(__x86_64__) || defined(_M_X64)
     addBackend(functions,
@@ -1059,7 +1071,9 @@ EA::Vector<MathFunction> mathFunctions()
                 &log2_sse2,
                 &sin_sse2,
                 &cos_sse2,
-                &tanh_sse2});
+                &tanh_sse2,
+                &fastSin_sse2,
+                &fastCos_sse2});
     if (esimd::tests::canTestAvx2())
     {
 #if defined(ESIMD_HAS_AVX2)
@@ -1070,7 +1084,9 @@ EA::Vector<MathFunction> mathFunctions()
                     &log2_avx2,
                     &sin_avx2,
                     &cos_avx2,
-                    &tanh_avx2});
+                    &tanh_avx2,
+                    &fastSin_avx2,
+                    &fastCos_avx2});
 #endif
     }
     if (esimd::tests::canTestAvx512())
@@ -1083,7 +1099,9 @@ EA::Vector<MathFunction> mathFunctions()
                     &log2_avx512,
                     &sin_avx512,
                     &cos_avx512,
-                    &tanh_avx512});
+                    &tanh_avx512,
+                    &fastSin_avx512,
+                    &fastCos_avx512});
 #endif
     }
 #elif defined(__aarch64__) || defined(_M_ARM64)
@@ -1094,7 +1112,9 @@ EA::Vector<MathFunction> mathFunctions()
                 &log2_neon,
                 &sin_neon,
                 &cos_neon,
-                &tanh_neon});
+                &tanh_neon,
+                &fastSin_neon,
+                &fastCos_neon});
 #elif defined(__wasm_simd128__)
     addBackend(functions,
                {&exp_wasm,
@@ -1103,7 +1123,9 @@ EA::Vector<MathFunction> mathFunctions()
                 &log2_wasm,
                 &sin_wasm,
                 &cos_wasm,
-                &tanh_wasm});
+                &tanh_wasm,
+                &fastSin_wasm,
+                &fastCos_wasm});
 #endif
 
     addBackend(functions,
@@ -1113,7 +1135,9 @@ EA::Vector<MathFunction> mathFunctions()
                 &esimd::log2,
                 &esimd::sin,
                 &esimd::cos,
-                &esimd::tanh});
+                &esimd::tanh,
+                &esimd::fastSin,
+                &esimd::fastCos});
     return functions;
 }
 
@@ -1243,7 +1267,8 @@ Floats accuracyInputs(std::string_view name)
         addGrid(data, 0.99, 1.01, 40'000);
         addGrid(data, 0.5, 2.0, 40'000);
     }
-    else if (name == "sin" || name == "cos")
+    else if (name == "sin" || name == "cos" || name == "fastSin"
+             || name == "fastCos")
     {
         addRandom(data, -65536.0, 65536.0, 100'000);
         addGrid(data, -10.0, 10.0, 40'000);
@@ -1275,7 +1300,8 @@ double maxUlpError(const MathFunction& fn)
     for (int i = 0; i < in.size(); ++i)
     {
         const auto exact = fn.reference(static_cast<double>(in[i]));
-        if (!flushedAsDocumented(out[i], exact))
+        const auto absoluteError = std::fabs(static_cast<double>(out[i]) - exact);
+        if (absoluteError > fn.absoluteBound && !flushedAsDocumented(out[i], exact))
             worst = std::max(worst, ulpError(out[i], exact));
     }
     return worst;
@@ -1391,6 +1417,8 @@ auto tAvx512MathMatchesScalar = test("ESIMD/avx512MathMatchesScalar") = []
     checkAgainst(&sin_scalar, &sin_avx512);
     checkAgainst(&cos_scalar, &cos_avx512);
     checkAgainst(&tanh_scalar, &tanh_avx512);
+    checkAgainst(&fastSin_scalar, &fastSin_avx512);
+    checkAgainst(&fastCos_scalar, &fastCos_avx512);
 #endif
 };
 
@@ -1433,7 +1461,9 @@ auto tMathOracleMatchesRecordedBits =
                                                      0x90550e2e6e48f4b8ull,
                                                      0x8a424666c05d52c1ull,
                                                      0xe3a2683965e079acull,
-                                                     0x56abf55924d86902ull};
+                                                     0x56abf55924d86902ull,
+                                                     0x2f3b821db7dc1013ull,
+                                                     0xd924c6b208375e10ull};
     const auto in = mathInputs(4096);
     const auto functions = mathFunctions();
     for (int i = 0; i < functions.size(); ++i)
@@ -1501,13 +1531,15 @@ auto tMathSpecialValues = test("ESIMD/mathSpecialValues") = []
                        {kInf, kInf},
                        {kNaN, kNaN}});
 
-    checkSpecialCases(
-        mathFunction(functions, "sin"),
-        {{0.f, 0.f}, {-0.f, -0.f}, {kInf, kNaN}, {-kInf, kNaN}, {kNaN, kNaN}});
+    for (const auto& name: {"sin", "fastSin"})
+        checkSpecialCases(
+            mathFunction(functions, name),
+            {{0.f, 0.f}, {-0.f, -0.f}, {kInf, kNaN}, {-kInf, kNaN}, {kNaN, kNaN}});
 
-    checkSpecialCases(
-        mathFunction(functions, "cos"),
-        {{0.f, 1.f}, {-0.f, 1.f}, {kInf, kNaN}, {-kInf, kNaN}, {kNaN, kNaN}});
+    for (const auto& name: {"cos", "fastCos"})
+        checkSpecialCases(
+            mathFunction(functions, name),
+            {{0.f, 1.f}, {-0.f, 1.f}, {kInf, kNaN}, {-kInf, kNaN}, {kNaN, kNaN}});
 
     checkSpecialCases(mathFunction(functions, "tanh"),
                       {{0.f, 0.f},
@@ -1545,7 +1577,7 @@ auto tSinCosStayBoundedBeyondTheirRange =
     addRandom(in, -4194304.0, -65536.0, 20'000);
 
     const auto functions = mathFunctions();
-    for (const auto& name: {"sin", "cos"})
+    for (const auto& name: {"sin", "cos", "fastSin", "fastCos"})
     {
         const auto& fn = mathFunction(functions, name);
         for (auto y: run(fn.scalar, in))
@@ -1553,10 +1585,31 @@ auto tSinCosStayBoundedBeyondTheirRange =
     }
 
     const auto huge = Floats {0x1p23f, -1e30f, 3e38f};
-    for (auto y: run(&esimd::sin, huge))
-        check(y == 0.f);
-    for (auto y: run(&esimd::cos, huge))
-        check(y == 1.f);
+    for (auto sine: EA::Array<MathFn, 2> {&esimd::sin, &esimd::fastSin})
+        for (auto y: run(sine, huge))
+            check(y == 0.f);
+    for (auto cosine: EA::Array<MathFn, 2> {&esimd::cos, &esimd::fastCos})
+        for (auto y: run(cosine, huge))
+            check(y == 1.f);
+};
+
+// Every float within 2000 steps of a peak or trough, where a polynomial that
+// rounds up would leave [-1, 1].
+auto tFastSinCosStayBoundedAtTheirPeaks =
+    test("ESIMD/fastSinCosStayBoundedAtTheirPeaks") = []
+{
+    auto in = Floats {};
+    for (int k = 0; k <= 64; ++k)
+    {
+        const auto peak = static_cast<float>(k * 1.57079632679489661923);
+        const auto bits = std::bit_cast<std::uint32_t>(std::max(peak, 1e-3f));
+        for (auto step = 0u; step < 4000u; ++step)
+            in.add(std::bit_cast<float>(bits - 2000u + step));
+    }
+
+    for (auto fn: EA::Array<MathFn, 2> {&esimd::fastSin, &esimd::fastCos})
+        for (auto y: run(fn, in))
+            check(std::fabs(y) <= 1.f);
 };
 
 auto tMathInPlaceMatchesSeparateOutput =
@@ -1596,6 +1649,12 @@ auto tOpsCosInPlace = test("ESIMD/opsCosInPlace") = []
 
 auto tOpsTanhInPlace = test("ESIMD/opsTanhInPlace") = []
 { checkInPlaceHelper([](Floats& v) { esimd::tanh(v); }, &esimd::tanh); };
+
+auto tOpsFastSinInPlace = test("ESIMD/opsFastSinInPlace") = []
+{ checkInPlaceHelper([](Floats& v) { esimd::fastSin(v); }, &esimd::fastSin); };
+
+auto tOpsFastCosInPlace = test("ESIMD/opsFastCosInPlace") = []
+{ checkInPlaceHelper([](Floats& v) { esimd::fastCos(v); }, &esimd::fastCos); };
 
 // The helpers take any contiguous float buffer, a Span's subview included,
 // and touch only what it covers.

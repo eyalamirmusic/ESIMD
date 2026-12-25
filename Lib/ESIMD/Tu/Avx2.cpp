@@ -139,6 +139,22 @@ void tanh_avx2(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Tanh, backend::Avx2>(a, out, count);
 }
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void fastSin_avx2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastSin, backend::Avx2>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void fastCos_avx2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastCos, backend::Avx2>(a, out, count);
+}
+
 } // namespace esimd::backends
 
 #endif

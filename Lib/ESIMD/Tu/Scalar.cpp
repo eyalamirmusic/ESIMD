@@ -89,4 +89,14 @@ void tanh_scalar(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Tanh, backend::Scalar>(a, out, count);
 }
 
+void fastSin_scalar(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastSin, backend::Scalar>(a, out, count);
+}
+
+void fastCos_scalar(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::FastCos, backend::Scalar>(a, out, count);
+}
+
 } // namespace esimd::backends
