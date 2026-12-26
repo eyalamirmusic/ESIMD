@@ -11,6 +11,7 @@ nano_add_executable(ESIMDTests
         IsaTiers.cpp
         LaneOperationTests.cpp
         MixedWidthTests.cpp
+        SampleFormatTests.cpp
         TARGETS ESIMD ea_data_structures)
 
 esimd_target_kernel_sources(ESIMDTests LaneOperationKernels.cpp MixedWidthKernels.cpp)

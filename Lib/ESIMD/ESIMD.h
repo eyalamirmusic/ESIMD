@@ -163,6 +163,58 @@ void multiplyAdd(const float* a, float b, const float* c, float* out, int count)
 // out[i] = a[i] + t * (b[i] - a[i])
 void lerp(const float* a, const float* b, float t, float* out, int count);
 
+// --- Interpolated read ---
+
+// Read `count` samples from `in` with linear interpolation, starting at `position`
+// and `step` apart: resampling at a constant ratio. For each i:
+//
+//     p = position + i * step,  index = int(p),  fraction = float(p - index)
+//     out[i] = in[index] + (in[index + 1] - in[index]) * fraction
+//
+// p is computed in double precision from i, not accumulated, so the error does not
+// grow along the buffer, and the rest in single precision. Each operation rounds on
+// its own, never fused, so every backend and build gives bit-identical results
+// (except which NaN comes out of a NaN or infinite sample).
+//
+// `position` and `step` must be finite and not negative, and every index + 1 must
+// fit an int. Only in[index] and in[index + 1] of the samples asked for are read,
+// both even where the fraction is 0, so `in` may end right after the last of them.
+// `in` and `out` must not overlap. A `count` of 0 reads and writes nothing.
+void readInterpolated(
+    const float* in, double position, double step, float* out, int count);
+
+// --- Audio sample formats ---
+//
+// Conversions between float samples and packed little-endian integer PCM, as in a
+// WAV file, and between interleaved stereo and a buffer per channel. The byte
+// pointers may have any alignment. No function reads or writes past the `count`
+// samples or `frames` frames it is given, and no input may overlap an output. Every
+// backend gives the same bits, whether or not the CPU flushes subnormals to zero.
+
+// left[i] = in[2 * i], right[i] = in[2 * i + 1]
+void deinterleave(const float* in, float* left, float* right, int frames);
+
+// out[2 * i] = left[i], out[2 * i + 1] = right[i]
+void interleave(const float* left, const float* right, float* out, int frames);
+
+// out[i] = sample / 32768, exactly. `in` holds count * 2 bytes.
+void int16ToFloat(const std::uint8_t* in, float* out, int count);
+
+// out[i] = sample / 8388608, exactly. `in` holds count * 3 bytes.
+void int24ToFloat(const std::uint8_t* in, float* out, int count);
+
+// Each sample is the top 16 or 24 bits of a 32-bit one, so it is rounded down and
+// not to nearest. The 32-bit sample is
+//
+//     nearbyint(2147483647.0 * double(in[i])), ties to even, for -1 < in[i] < 1
+//     INT32_MIN for in[i] <= -1,  INT32_MAX for in[i] >= 1,  0 for NaN
+//
+// `out` holds count * 2 bytes.
+void floatToInt16(const float* in, std::uint8_t* out, int count);
+
+// The same with the top 24 bits. `out` holds count * 3 bytes.
+void floatToInt24(const float* in, std::uint8_t* out, int count);
+
 // --- Elementwise math functions ---
 //
 // Each processes `count` floats; `out` may alias an input. SIMD-accelerated (SSE2,

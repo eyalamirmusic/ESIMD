@@ -4,8 +4,11 @@
 #include "../Kernels/FindByte.h"
 #include "../Kernels/HalfFloat.h"
 #include "../Kernels/HalveBox.h"
+#include "../Kernels/Interleave.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
+#include "../Kernels/PcmSamples.h"
+#include "../Kernels/ReadInterpolated.h"
 #include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
@@ -100,6 +103,43 @@ void xorRepeatingKey_scalar(const std::uint8_t* in,
 {
     kernels::xorRepeatingKeyImpl<backend::Scalar>(
         in, kernels::loadKeyWord(key), out, byteCount);
+}
+
+void readInterpolated_scalar(
+    const float* in, double position, double step, float* out, int count)
+{
+    kernels::readInterpolatedImpl<backend::Scalar>(
+        in, position, step, out, 0, count);
+}
+
+void deinterleave_scalar(const float* in, float* left, float* right, int frames)
+{
+    kernels::deinterleaveImpl<backend::Scalar>(in, left, right, frames);
+}
+
+void interleave_scalar(const float* left, const float* right, float* out, int frames)
+{
+    kernels::interleaveImpl<backend::Scalar>(left, right, out, frames);
+}
+
+void int16ToFloat_scalar(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Scalar, kernels::Pcm16>(in, out, count);
+}
+
+void int24ToFloat_scalar(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Scalar, kernels::Pcm24>(in, out, count);
+}
+
+void floatToInt16_scalar(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Scalar, kernels::Pcm16>(in, out, count);
+}
+
+void floatToInt24_scalar(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Scalar, kernels::Pcm24>(in, out, count);
 }
 
 void exp_scalar(const float* a, float* out, int count)

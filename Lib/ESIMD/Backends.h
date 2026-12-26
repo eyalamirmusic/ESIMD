@@ -61,6 +61,18 @@ void xorRepeatingKey_scalar(const std::uint8_t* in,
                             const std::uint8_t* key,
                             std::uint8_t* out,
                             int byteCount);
+void readInterpolated_scalar(
+    const float* in, double position, double step, float* out, int count);
+
+void deinterleave_scalar(const float* in, float* left, float* right, int frames);
+void interleave_scalar(const float* left,
+                       const float* right,
+                       float* out,
+                       int frames);
+void int16ToFloat_scalar(const std::uint8_t* in, float* out, int count);
+void int24ToFloat_scalar(const std::uint8_t* in, float* out, int count);
+void floatToInt16_scalar(const float* in, std::uint8_t* out, int count);
+void floatToInt24_scalar(const float* in, std::uint8_t* out, int count);
 
 void exp_scalar(const float* a, float* out, int count);
 void exp2_scalar(const float* a, float* out, int count);
@@ -120,6 +132,15 @@ void xorRepeatingKey_sse2(const std::uint8_t* in,
                           const std::uint8_t* key,
                           std::uint8_t* out,
                           int byteCount);
+void readInterpolated_sse2(
+    const float* in, double position, double step, float* out, int count);
+
+void deinterleave_sse2(const float* in, float* left, float* right, int frames);
+void interleave_sse2(const float* left, const float* right, float* out, int frames);
+void int16ToFloat_sse2(const std::uint8_t* in, float* out, int count);
+void int24ToFloat_sse2(const std::uint8_t* in, float* out, int count);
+void floatToInt16_sse2(const float* in, std::uint8_t* out, int count);
+void floatToInt24_sse2(const float* in, std::uint8_t* out, int count);
 
 void exp_sse2(const float* a, float* out, int count);
 void exp2_sse2(const float* a, float* out, int count);
@@ -178,6 +199,15 @@ void xorRepeatingKey_avx2(const std::uint8_t* in,
                           const std::uint8_t* key,
                           std::uint8_t* out,
                           int byteCount);
+void readInterpolated_avx2(
+    const float* in, double position, double step, float* out, int count);
+
+void deinterleave_avx2(const float* in, float* left, float* right, int frames);
+void interleave_avx2(const float* left, const float* right, float* out, int frames);
+void int16ToFloat_avx2(const std::uint8_t* in, float* out, int count);
+void int24ToFloat_avx2(const std::uint8_t* in, float* out, int count);
+void floatToInt16_avx2(const float* in, std::uint8_t* out, int count);
+void floatToInt24_avx2(const float* in, std::uint8_t* out, int count);
 
 void exp_avx2(const float* a, float* out, int count);
 void exp2_avx2(const float* a, float* out, int count);
@@ -258,6 +288,15 @@ void xorRepeatingKey_neon(const std::uint8_t* in,
                           const std::uint8_t* key,
                           std::uint8_t* out,
                           int byteCount);
+void readInterpolated_neon(
+    const float* in, double position, double step, float* out, int count);
+
+void deinterleave_neon(const float* in, float* left, float* right, int frames);
+void interleave_neon(const float* left, const float* right, float* out, int frames);
+void int16ToFloat_neon(const std::uint8_t* in, float* out, int count);
+void int24ToFloat_neon(const std::uint8_t* in, float* out, int count);
+void floatToInt16_neon(const float* in, std::uint8_t* out, int count);
+void floatToInt24_neon(const float* in, std::uint8_t* out, int count);
 
 void exp_neon(const float* a, float* out, int count);
 void exp2_neon(const float* a, float* out, int count);
@@ -320,6 +359,15 @@ void xorRepeatingKey_wasm(const std::uint8_t* in,
                           const std::uint8_t* key,
                           std::uint8_t* out,
                           int byteCount);
+void readInterpolated_wasm(
+    const float* in, double position, double step, float* out, int count);
+
+void deinterleave_wasm(const float* in, float* left, float* right, int frames);
+void interleave_wasm(const float* left, const float* right, float* out, int frames);
+void int16ToFloat_wasm(const std::uint8_t* in, float* out, int count);
+void int24ToFloat_wasm(const std::uint8_t* in, float* out, int count);
+void floatToInt16_wasm(const float* in, std::uint8_t* out, int count);
+void floatToInt24_wasm(const float* in, std::uint8_t* out, int count);
 
 void exp_wasm(const float* a, float* out, int count);
 void exp2_wasm(const float* a, float* out, int count);
