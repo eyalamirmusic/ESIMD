@@ -3,8 +3,10 @@
 #include "../Kernels/FindByte.h"
 #include "../Kernels/HalfFloat.h"
 #include "../Kernels/HalveBox.h"
+#include "../Kernels/Interleave.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
+#include "../Kernels/PcmSamples.h"
 #include "../Kernels/ReadInterpolated.h"
 #include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
@@ -113,6 +115,36 @@ void readInterpolated_sse2(
     const float* in, double position, double step, float* out, int count)
 {
     kernels::readInterpolatedImpl<backend::Sse2>(in, position, step, out, 0, count);
+}
+
+void deinterleave_sse2(const float* in, float* left, float* right, int frames)
+{
+    kernels::deinterleaveImpl<backend::Sse2>(in, left, right, frames);
+}
+
+void interleave_sse2(const float* left, const float* right, float* out, int frames)
+{
+    kernels::interleaveImpl<backend::Sse2>(left, right, out, frames);
+}
+
+void int16ToFloat_sse2(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Sse2, kernels::Pcm16>(in, out, count);
+}
+
+void int24ToFloat_sse2(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Sse2, kernels::Pcm24>(in, out, count);
+}
+
+void floatToInt16_sse2(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Sse2, kernels::Pcm16>(in, out, count);
+}
+
+void floatToInt24_sse2(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Sse2, kernels::Pcm24>(in, out, count);
 }
 
 void exp_sse2(const float* a, float* out, int count)
@@ -305,6 +337,36 @@ void readInterpolated_neon(
     kernels::readInterpolatedImpl<backend::Neon>(in, position, step, out, 0, count);
 }
 
+void deinterleave_neon(const float* in, float* left, float* right, int frames)
+{
+    kernels::deinterleaveImpl<backend::Neon>(in, left, right, frames);
+}
+
+void interleave_neon(const float* left, const float* right, float* out, int frames)
+{
+    kernels::interleaveImpl<backend::Neon>(left, right, out, frames);
+}
+
+void int16ToFloat_neon(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Neon, kernels::Pcm16>(in, out, count);
+}
+
+void int24ToFloat_neon(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Neon, kernels::Pcm24>(in, out, count);
+}
+
+void floatToInt16_neon(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Neon, kernels::Pcm16>(in, out, count);
+}
+
+void floatToInt24_neon(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Neon, kernels::Pcm24>(in, out, count);
+}
+
 void exp_neon(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Neon>(a, out, count);
@@ -493,6 +555,36 @@ void readInterpolated_wasm(
     const float* in, double position, double step, float* out, int count)
 {
     kernels::readInterpolatedImpl<backend::Wasm>(in, position, step, out, 0, count);
+}
+
+void deinterleave_wasm(const float* in, float* left, float* right, int frames)
+{
+    kernels::deinterleaveImpl<backend::Wasm>(in, left, right, frames);
+}
+
+void interleave_wasm(const float* left, const float* right, float* out, int frames)
+{
+    kernels::interleaveImpl<backend::Wasm>(left, right, out, frames);
+}
+
+void int16ToFloat_wasm(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Wasm, kernels::Pcm16>(in, out, count);
+}
+
+void int24ToFloat_wasm(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Wasm, kernels::Pcm24>(in, out, count);
+}
+
+void floatToInt16_wasm(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Wasm, kernels::Pcm16>(in, out, count);
+}
+
+void floatToInt24_wasm(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Wasm, kernels::Pcm24>(in, out, count);
 }
 
 void exp_wasm(const float* a, float* out, int count)

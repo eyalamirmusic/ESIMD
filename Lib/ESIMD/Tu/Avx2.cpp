@@ -17,8 +17,10 @@
 #include "../Kernels/FindByte.h"
 #include "../Kernels/HalfFloat.h"
 #include "../Kernels/HalveBox.h"
+#include "../Kernels/Interleave.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
+#include "../Kernels/PcmSamples.h"
 #include "../Kernels/ReadInterpolated.h"
 #include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
@@ -154,6 +156,54 @@ void readInterpolated_avx2(
     const float* in, double position, double step, float* out, int count)
 {
     kernels::readInterpolatedImpl<backend::Avx2>(in, position, step, out, 0, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void deinterleave_avx2(const float* in, float* left, float* right, int frames)
+{
+    kernels::deinterleaveImpl<backend::Avx2>(in, left, right, frames);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void interleave_avx2(const float* left, const float* right, float* out, int frames)
+{
+    kernels::interleaveImpl<backend::Avx2>(left, right, out, frames);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void int16ToFloat_avx2(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Avx2, kernels::Pcm16>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void int24ToFloat_avx2(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Avx2, kernels::Pcm24>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void floatToInt16_avx2(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Avx2, kernels::Pcm16>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void floatToInt24_avx2(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Avx2, kernels::Pcm24>(in, out, count);
 }
 
 #if defined(__GNUC__) || defined(__clang__)

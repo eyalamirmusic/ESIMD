@@ -26,6 +26,11 @@ It has two halves:
   loop of a sampler voice or a varispeed player. Positions are in double precision
   and do not drift, nothing past the last sample needed is read, and the result is
   bit-identical everywhere. Same dispatch as the red/blue swap.
+- **Audio sample formats** (`ESIMD/ESIMD.h`). `int16ToFloat`, `int24ToFloat`,
+  `floatToInt16` and `floatToInt24` convert between floats and packed little-endian
+  PCM bytes, as in a WAV file, at any alignment; `interleave` and `deinterleave` join
+  and split stereo. Bit-identical everywhere, with the same dispatch as the red/blue
+  swap (see below).
 - **Byte scanning** (`ESIMD/ESIMD.h`, `ESIMD/ByteClass.h`). `findFirst`,
   `findFirstNot` and `countOf` test sixteen or thirty-two bytes per step against
   a `ByteClass` — a set of bytes spelled the way a parser thinks about it:
@@ -190,6 +195,21 @@ payload as fits; narrowing makes a signalling one quiet, and widening does not.
 
 `widenHalves` also takes `uint32_t` words with a half in the low 16 bits of each, and
 can then write the floats over the words.
+
+## Audio sample formats
+
+```cpp
+esimd::int24ToFloat(bytes.data(), stereo.data(), frames * 2);  // 3 bytes a sample
+esimd::deinterleave(stereo.data(), left.data(), right.data(), frames);
+
+esimd::interleave(left.data(), right.data(), stereo.data(), frames);
+esimd::floatToInt24(stereo.data(), bytes.data(), frames * 2);
+```
+
+PCM to float is exact: the sample divided by 32768 or 8388608. Float to PCM gives the
+top 16 or 24 bits of a 32-bit sample, `nearbyint(2147483647.0 * x)`, so it rounds down
+rather than to nearest and adds no dither. Values outside [-1, 1] are limited to full
+scale, and a NaN becomes 0. An input must not overlap an output.
 
 ## Using it
 

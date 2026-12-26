@@ -413,6 +413,64 @@ const HalfFloatBackend& halfFloatBackend() noexcept
     return backend;
 }
 
+struct SampleFormatBackend
+{
+    void (*deinterleave)(const float*, float*, float*, int);
+    void (*interleave)(const float*, const float*, float*, int);
+    void (*int16ToFloat)(const std::uint8_t*, float*, int);
+    void (*int24ToFloat)(const std::uint8_t*, float*, int);
+    void (*floatToInt16)(const float*, std::uint8_t*, int);
+    void (*floatToInt24)(const float*, std::uint8_t*, int);
+};
+
+SampleFormatBackend pickSampleFormatBackend() noexcept
+{
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return {&backends::deinterleave_avx2,
+                &backends::interleave_avx2,
+                &backends::int16ToFloat_avx2,
+                &backends::int24ToFloat_avx2,
+                &backends::floatToInt16_avx2,
+                &backends::floatToInt24_avx2};
+#endif
+    return {&backends::deinterleave_sse2,
+            &backends::interleave_sse2,
+            &backends::int16ToFloat_sse2,
+            &backends::int24ToFloat_sse2,
+            &backends::floatToInt16_sse2,
+            &backends::floatToInt24_sse2};
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return {&backends::deinterleave_neon,
+            &backends::interleave_neon,
+            &backends::int16ToFloat_neon,
+            &backends::int24ToFloat_neon,
+            &backends::floatToInt16_neon,
+            &backends::floatToInt24_neon};
+#elif defined(__wasm_simd128__)
+    return {&backends::deinterleave_wasm,
+            &backends::interleave_wasm,
+            &backends::int16ToFloat_wasm,
+            &backends::int24ToFloat_wasm,
+            &backends::floatToInt16_wasm,
+            &backends::floatToInt24_wasm};
+#else
+    return {&backends::deinterleave_scalar,
+            &backends::interleave_scalar,
+            &backends::int16ToFloat_scalar,
+            &backends::int24ToFloat_scalar,
+            &backends::floatToInt16_scalar,
+            &backends::floatToInt24_scalar};
+#endif
+}
+
+const SampleFormatBackend& sampleFormatBackend() noexcept
+{
+    static const SampleFormatBackend backend = pickSampleFormatBackend();
+    return backend;
+}
+
 } // namespace
 
 void swapRedBlue(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
@@ -660,6 +718,36 @@ void narrowToHalves(const float* in, std::uint16_t* out, int count)
 void roundToHalves(const float* in, float* out, int count)
 {
     halfFloatBackend().round(in, out, count);
+}
+
+void deinterleave(const float* in, float* left, float* right, int frames)
+{
+    sampleFormatBackend().deinterleave(in, left, right, frames);
+}
+
+void interleave(const float* left, const float* right, float* out, int frames)
+{
+    sampleFormatBackend().interleave(left, right, out, frames);
+}
+
+void int16ToFloat(const std::uint8_t* in, float* out, int count)
+{
+    sampleFormatBackend().int16ToFloat(in, out, count);
+}
+
+void int24ToFloat(const std::uint8_t* in, float* out, int count)
+{
+    sampleFormatBackend().int24ToFloat(in, out, count);
+}
+
+void floatToInt16(const float* in, std::uint8_t* out, int count)
+{
+    sampleFormatBackend().floatToInt16(in, out, count);
+}
+
+void floatToInt24(const float* in, std::uint8_t* out, int count)
+{
+    sampleFormatBackend().floatToInt24(in, out, count);
 }
 
 } // namespace esimd

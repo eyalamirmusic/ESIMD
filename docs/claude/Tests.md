@@ -61,6 +61,12 @@ three million floats narrowed and rounded, among them every half and every midpo
 with the floats on either side. The same runs again with flush-to-zero on (not on
 WebAssembly or MSVC for ARM64, where the test cannot set it), and every tail length
 runs against guard values and unreadable pages.
+`Tests/SampleFormatTests.cpp` checks the PCM conversions and the stereo interleaving on
+every backend the CPU runs: every 16-bit and 24-bit sample to float, and six million
+floats to PCM against the double-precision definition, among them the floats around
+each 16-bit step and many 24-bit ones, with flush-to-zero on as well
+(`FlushToZero.h`). Counts up to 70 run at unaligned addresses, in exactly sized
+buffers, against guard values and beside unreadable pages.
 `Tests/LaneOperationTests.cpp` checks every operation of `I32`, `U32` and `Mask`,
 and `F32`'s division, comparisons and bit operations, on every tier against scalar
 C++, over all pairs of a list of edge values. Rounding, conversions, `fmin` and
@@ -85,7 +91,8 @@ CPU has it; `ESIMDBench math` runs them alone. Its interpolation rows, which `ES
 time the kernels of `Tests/InterpolationKernels.cpp` on every tier. Its
 `xorRepeatingKey` rows, alone with `ESIMDBench xor`, compare against a plain loop
 the compiler is free to vectorize, and so do its half-float rows, alone with
-`ESIMDBench halves`, and its `readInterpolated` rows, alone with `ESIMDBench read`. Its
+`ESIMDBench halves`, its `readInterpolated` rows, alone with `ESIMDBench read`, and its
+sample format rows, alone with `ESIMDBench samples`. Its
 min and max rows, which `ESIMDBench minmax` runs alone, compare `F32::min` and
 `F32::fmin` with a `std::fmin` loop: throughput with one and four registers
 per loop step, and a dependent chain. The tests and

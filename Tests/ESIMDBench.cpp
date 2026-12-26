@@ -1557,6 +1557,195 @@ void benchReadsInterpolated()
             benchReadInterpolated(count, step);
 }
 
+// Left open to auto-vectorization, as a caller's own loops would be.
+namespace plainSamples
+{
+void deinterleave(const float* in, float* left, float* right, int frames)
+{
+    for (int i = 0; i < frames; ++i)
+    {
+        left[i] = in[2 * i];
+        right[i] = in[2 * i + 1];
+    }
+}
+
+void interleave(const float* left, const float* right, float* out, int frames)
+{
+    for (int i = 0; i < frames; ++i)
+    {
+        out[2 * i] = left[i];
+        out[2 * i + 1] = right[i];
+    }
+}
+
+void int16ToFloat(const std::uint8_t* in, float* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = in[2 * i] | (in[2 * i + 1] << 8);
+        out[i] = static_cast<float>(static_cast<std::int16_t>(word)) / 32768.f;
+    }
+}
+
+void int24ToFloat(const std::uint8_t* in, float* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = (static_cast<std::uint32_t>(in[3 * i]) << 8)
+                          | (static_cast<std::uint32_t>(in[3 * i + 1]) << 16)
+                          | (static_cast<std::uint32_t>(in[3 * i + 2]) << 24);
+        out[i] = static_cast<float>(static_cast<std::int32_t>(word)) / 2147483648.f;
+    }
+}
+
+std::uint32_t fullScale(float value)
+{
+    const auto x = static_cast<double>(value);
+    if (std::isnan(x))
+        return 0;
+    if (x <= -1.0)
+        return 0x80000000u;
+    if (x >= 1.0)
+        return 0x7FFFFFFFu;
+    return static_cast<std::uint32_t>(
+        static_cast<std::int32_t>(std::nearbyint(2147483647.0 * x)));
+}
+
+void floatToInt16(const float* in, std::uint8_t* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = fullScale(in[i]);
+        out[2 * i] = static_cast<std::uint8_t>(word >> 16);
+        out[2 * i + 1] = static_cast<std::uint8_t>(word >> 24);
+    }
+}
+
+void floatToInt24(const float* in, std::uint8_t* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = fullScale(in[i]);
+        out[3 * i] = static_cast<std::uint8_t>(word >> 8);
+        out[3 * i + 1] = static_cast<std::uint8_t>(word >> 16);
+        out[3 * i + 2] = static_cast<std::uint8_t>(word >> 24);
+    }
+}
+} // namespace plainSamples
+
+template <class Fn>
+struct SampleFormatRow
+{
+    const char* name;
+    Fn plain;
+    Fn baseline;
+    Fn avx2 = nullptr;
+};
+
+// `run` calls the function it is given, which is a volatile pointer's, so that none
+// is inlined into the loop.
+template <class Fn, class Run>
+void benchSampleFormat(
+    const SampleFormatRow<Fn>& row, int count, Floats& in, Floats& out, Run run)
+{
+    const auto iters = 100'000'000 / count;
+
+    const auto bestNs = [&](Fn fn)
+    {
+        Fn volatile call = fn;
+        auto best = 1.0e30;
+        for (int repeat = 0; repeat < 7; ++repeat)
+            best = std::min(
+                best, timeMs(iters, bytes(in), 1, bytes(out), [&] { run(call); }));
+        return best * 1.0e6 / count;
+    };
+
+    const auto plainNs = bestNs(row.plain);
+    std::printf("  %-12s %7d | plain %6.3f ns", row.name, count, plainNs);
+
+    const auto column = [&](const char* name, Fn fn)
+    {
+        const auto ns = bestNs(fn);
+        std::printf(" | %-5s %6.3f ns %5.2fx", name, ns, plainNs / ns);
+    };
+
+    column(baselineName(), row.baseline);
+    if (row.avx2 != nullptr)
+        column("avx2", row.avx2);
+    std::printf("\n");
+}
+
+void benchSampleFormats()
+{
+    using namespace esimd::backends;
+
+#if defined(__x86_64__) || defined(_M_X64)
+#define ESIMD_BENCH_BASELINE(function) &function##_sse2
+#elif defined(__aarch64__) || defined(_M_ARM64)
+#define ESIMD_BENCH_BASELINE(function) &function##_neon
+#elif defined(__wasm_simd128__)
+#define ESIMD_BENCH_BASELINE(function) &function##_wasm
+#else
+#define ESIMD_BENCH_BASELINE(function) &function##_scalar
+#endif
+#define ESIMD_BENCH_ROW(function)                                                   \
+    SampleFormatRow<decltype(&plainSamples::function)>                              \
+    {                                                                               \
+        #function, &plainSamples::function, ESIMD_BENCH_BASELINE(function)          \
+    }
+
+    auto split = ESIMD_BENCH_ROW(deinterleave);
+    auto join = ESIMD_BENCH_ROW(interleave);
+    auto from16 = ESIMD_BENCH_ROW(int16ToFloat);
+    auto from24 = ESIMD_BENCH_ROW(int24ToFloat);
+    auto to16 = ESIMD_BENCH_ROW(floatToInt16);
+    auto to24 = ESIMD_BENCH_ROW(floatToInt24);
+#undef ESIMD_BENCH_ROW
+#undef ESIMD_BENCH_BASELINE
+
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+    {
+        split.avx2 = &deinterleave_avx2;
+        join.avx2 = &interleave_avx2;
+        from16.avx2 = &int16ToFloat_avx2;
+        from24.avx2 = &int24ToFloat_avx2;
+        to16.avx2 = &floatToInt16_avx2;
+        to24.avx2 = &floatToInt24_avx2;
+    }
+#endif
+
+    std::printf("\nsample formats (plain loop vs ESIMD, per frame or sample):\n");
+    for (int count: {64, 1024, 1'000'000})
+    {
+        auto in = makeFloats(count * 2, 97, -48);
+        for (auto& value: in)
+            value /= 50.f;
+        auto out = Floats(count * 2);
+
+        benchSampleFormat(split,
+                          count,
+                          in,
+                          out,
+                          [&](auto fn)
+                          { fn(in.data(), out.data(), out.data() + count, count); });
+        benchSampleFormat(join,
+                          count,
+                          in,
+                          out,
+                          [&](auto fn)
+                          { fn(in.data(), in.data() + count, out.data(), count); });
+
+        const auto fromPcm = [&](auto fn) { fn(bytes(in), out.data(), count); };
+        benchSampleFormat(from16, count, in, out, fromPcm);
+        benchSampleFormat(from24, count, in, out, fromPcm);
+
+        const auto toPcm = [&](auto fn) { fn(in.data(), bytes(out), count); };
+        benchSampleFormat(to16, count, in, out, toPcm);
+        benchSampleFormat(to24, count, in, out, toPcm);
+    }
+}
+
 // Resamples a 5 second, 48 kHz source block by block. The positions of one block
 // are reused with the source pointer moved along, so that they stay in the cache
 // as a caller's would, while the source streams through it.
@@ -1866,6 +2055,12 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    if (argc > 1 && std::strcmp(argv[1], "samples") == 0)
+    {
+        benchSampleFormats();
+        return 0;
+    }
+
     if (argc > 1 && std::strcmp(argv[1], "math") == 0)
     {
         benchMath();
@@ -1926,6 +2121,7 @@ int main(int argc, char** argv)
     benchXorRepeatingKeys();
     benchHalfFloats();
     benchReadsInterpolated();
+    benchSampleFormats();
 
     std::printf("\narray primitives (non-vectorized scalar vs %s):\n",
                 baselineName());

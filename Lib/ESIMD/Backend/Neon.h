@@ -297,6 +297,7 @@ struct Neon
 
         I32 bits() const { return {vreinterpretq_s32_f32(v)}; }
         I32 truncate() const { return {vcvtq_s32_f32(v)}; }
+        I32 roundToInt() const { return {vcvtnq_s32_f32(v)}; }
 
         F32 clamp(F32 low, F32 high) const
         {
@@ -361,6 +362,54 @@ struct Neon
 
         uint16x4_t v;
         static constexpr int lanes = 4;
+    };
+
+    // An out-of-range index makes tbl write a zero.
+    struct Pcm
+    {
+        static I32 load16(const std::uint8_t* p)
+        {
+            const auto halves = vreinterpret_s16_u8(vld1_u8(p));
+            return {vshll_n_s16(halves, 16)};
+        }
+
+        static I32 load24(const std::uint8_t* p)
+        {
+            static constexpr std::uint8_t order[16] = {
+                255, 0, 1, 2, 255, 3, 4, 5, 255, 6, 7, 8, 255, 9, 10, 11};
+            return {vreinterpretq_s32_u8(vqtbl1q_u8(vld1q_u8(p), vld1q_u8(order)))};
+        }
+
+        static void store16(std::uint8_t* p, I32 a)
+        {
+            vst1_u8(p, vreinterpret_u8_s16(vshrn_n_s32(a.v, 16)));
+        }
+
+        static void store24(std::uint8_t* p, I32 a)
+        {
+            static constexpr std::uint8_t order[16] = {
+                1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 255, 255, 255, 255};
+            vst1q_u8(p, vqtbl1q_u8(vreinterpretq_u8_s32(a.v), vld1q_u8(order)));
+        }
+    };
+
+    struct Stereo
+    {
+        static Stereo load(const float* p)
+        {
+            const auto first = vld1q_f32(p);
+            const auto second = vld1q_f32(p + 4);
+            return {{vuzp1q_f32(first, second)}, {vuzp2q_f32(first, second)}};
+        }
+
+        static void store(float* p, const Stereo& a)
+        {
+            vst1q_f32(p, vzip1q_f32(a.left.v, a.right.v));
+            vst1q_f32(p + 4, vzip2q_f32(a.left.v, a.right.v));
+        }
+
+        F32 left;
+        F32 right;
     };
 
     // Four double lanes, in two registers.

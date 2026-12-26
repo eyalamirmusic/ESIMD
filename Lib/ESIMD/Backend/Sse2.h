@@ -279,6 +279,7 @@ struct Sse2
 
         I32 bits() const { return {_mm_castps_si128(v)}; }
         I32 truncate() const { return {_mm_cvttps_epi32(v)}; }
+        I32 roundToInt() const { return {_mm_cvtps_epi32(v)}; }
 
         F32 clamp(F32 low, F32 high) const
         {
@@ -305,6 +306,64 @@ struct Sse2
 
         __m128 v;
         static constexpr int lanes = 4;
+    };
+
+    // SSE2 has no byte shuffle, so the 24-bit samples move into place two at a time,
+    // with shifts of each 64-bit half.
+    struct Pcm
+    {
+        static I32 load16(const std::uint8_t* p)
+        {
+            const auto halves = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(p));
+            return {_mm_unpacklo_epi16(_mm_setzero_si128(), halves)};
+        }
+
+        static I32 load24(const std::uint8_t* p)
+        {
+            const auto bytes = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p));
+            const auto pairs = _mm_unpacklo_epi64(bytes, _mm_srli_si128(bytes, 6));
+            const auto even =
+                _mm_and_si128(_mm_slli_epi64(pairs, 8), _mm_set1_epi64x(0xFFFFFF00));
+            const auto odd = _mm_slli_epi64(_mm_srli_epi64(pairs, 24), 40);
+            return {_mm_or_si128(even, odd)};
+        }
+
+        static void store16(std::uint8_t* p, I32 a)
+        {
+            const auto halves = _mm_srai_epi32(a.v, 16);
+            _mm_storel_epi64(reinterpret_cast<__m128i*>(p),
+                             _mm_packs_epi32(halves, halves));
+        }
+
+        static void store24(std::uint8_t* p, I32 a)
+        {
+            const auto even = _mm_srli_epi64(_mm_slli_epi64(a.v, 32), 40);
+            const auto odd = _mm_slli_epi64(_mm_srli_epi64(a.v, 40), 24);
+            const auto pairs = _mm_or_si128(even, odd);
+            const auto high = _mm_slli_si128(_mm_srli_si128(pairs, 8), 6);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(p),
+                             _mm_or_si128(_mm_move_epi64(pairs), high));
+        }
+    };
+
+    struct Stereo
+    {
+        static Stereo load(const float* p)
+        {
+            const auto first = _mm_loadu_ps(p);
+            const auto second = _mm_loadu_ps(p + 4);
+            return {{_mm_shuffle_ps(first, second, _MM_SHUFFLE(2, 0, 2, 0))},
+                    {_mm_shuffle_ps(first, second, _MM_SHUFFLE(3, 1, 3, 1))}};
+        }
+
+        static void store(float* p, const Stereo& a)
+        {
+            _mm_storeu_ps(p, _mm_unpacklo_ps(a.left.v, a.right.v));
+            _mm_storeu_ps(p + 4, _mm_unpackhi_ps(a.left.v, a.right.v));
+        }
+
+        F32 left;
+        F32 right;
     };
 
     // Four double lanes, in two registers.

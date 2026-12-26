@@ -100,7 +100,11 @@ Two halves with opposite compilation rules, and the distinction is the point:
   `narrowToHalves`, `roundToHalves`): `HalfLanes` does them with integer arithmetic
   over `I32`, except on `Neon` and `Avx512`, whose lane type `Halves` uses the
   conversion instructions. `Avx2` does not: F16C is a CPU feature of its own, which
-  neither its flags nor `hasAvx2Fma` ask for.
+  neither its flags nor `hasAvx2Fma` ask for. `PcmSamples.h` converts 16-bit and
+  24-bit PCM through `B::Pcm`, which keeps each sample in the upper bits of an `I32`
+  lane. Its 24-bit loads and stores touch four bytes more than their samples, so the
+  kernel stops two samples early and leaves them to `Scalar`. `Interleave.h` splits
+  and joins stereo with `B::Stereo`.
 - `Tu/` — one translation unit per ISA, instantiating the kernels for its
   backend: `Scalar.cpp`, `Baseline.cpp` (SSE2 on x86-64, NEON on arm64,
   SIMD128 on WebAssembly built with `-msimd128` and nothing on WebAssembly
@@ -122,8 +126,8 @@ Two halves with opposite compilation rules, and the distinction is the point:
   a deliberate, non-inlinable boundary between baseline and AVX2/AVX-512 code.
   `swapRedBlue`, `unpremultiplyRgba8`, `compositeOverBlackToBgra`,
   `convertNv12ToRgba`, `halveBox`, `resizeBilinear`, `warpAffineInverse`,
-  `xorRepeatingKey`, `readInterpolated` and the byte scans run their AVX2 code on an AVX-512 machine
-  too.
+  `xorRepeatingKey`, `readInterpolated`, the sample format functions and the byte
+  scans run their AVX2 code on an AVX-512 machine too.
 - `Backends.h` — the per-backend entry points, and the one header of this half,
   besides the arch-guarded ones in `Backend/`, with per-architecture
   conditionals. This half's public interface carries none; `Vector.h`, the other

@@ -232,6 +232,11 @@ struct Wasm
         I32 bits() const { return {v}; }
         I32 truncate() const { return {wasm_i32x4_trunc_sat_f32x4(v)}; }
 
+        I32 roundToInt() const
+        {
+            return {wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(v))};
+        }
+
         F32 clamp(F32 low, F32 high) const
         {
             return {wasm_f32x4_pmin(wasm_f32x4_pmax(v, low.v), high.v)};
@@ -254,6 +259,90 @@ struct Wasm
 
         v128_t v;
         static constexpr int lanes = 4;
+    };
+
+    // Byte 16 of the shuffles is the first of the zero vector.
+    struct Pcm
+    {
+        static I32 load16(const std::uint8_t* p)
+        {
+            return {wasm_i32x4_shl(wasm_u32x4_load16x4(p), 16)};
+        }
+
+        static I32 load24(const std::uint8_t* p)
+        {
+            const auto zero = wasm_i32x4_splat(0);
+            return {wasm_i8x16_shuffle(wasm_v128_load(p),
+                                       zero,
+                                       16,
+                                       0,
+                                       1,
+                                       2,
+                                       16,
+                                       3,
+                                       4,
+                                       5,
+                                       16,
+                                       6,
+                                       7,
+                                       8,
+                                       16,
+                                       9,
+                                       10,
+                                       11)};
+        }
+
+        static void store16(std::uint8_t* p, I32 a)
+        {
+            const auto halves = wasm_i32x4_shr(a.v, 16);
+            wasm_v128_store64_lane(p, wasm_i16x8_narrow_i32x4(halves, halves), 0);
+        }
+
+        static void store24(std::uint8_t* p, I32 a)
+        {
+            const auto zero = wasm_i32x4_splat(0);
+            wasm_v128_store(p,
+                            wasm_i8x16_shuffle(a.v,
+                                               zero,
+                                               1,
+                                               2,
+                                               3,
+                                               5,
+                                               6,
+                                               7,
+                                               9,
+                                               10,
+                                               11,
+                                               13,
+                                               14,
+                                               15,
+                                               16,
+                                               16,
+                                               16,
+                                               16));
+        }
+    };
+
+    struct Stereo
+    {
+        static Stereo load(const float* p)
+        {
+            const auto first = wasm_v128_load(p);
+            const auto second = wasm_v128_load(p + 4);
+            return {{wasm_i32x4_shuffle(first, second, 0, 2, 4, 6)},
+                    {wasm_i32x4_shuffle(first, second, 1, 3, 5, 7)}};
+        }
+
+        static void store(float* p, const Stereo& a)
+        {
+            const auto left = a.left.v;
+            const auto right = a.right.v;
+            wasm_v128_store(p, wasm_i32x4_shuffle(left, right, 0, 4, 1, 5));
+            wasm_v128_store(p + 4, wasm_i32x4_shuffle(left, right, 2, 6, 3, 7));
+        }
+
+        F32 left;
+        F32 right;
     };
 
     // Four double lanes, in two vectors.

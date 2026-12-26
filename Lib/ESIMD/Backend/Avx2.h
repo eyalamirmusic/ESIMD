@@ -299,6 +299,7 @@ struct Avx2
 
         I32 bits() const { return {_mm256_castps_si256(v)}; }
         I32 truncate() const { return {_mm256_cvttps_epi32(v)}; }
+        I32 roundToInt() const { return {_mm256_cvtps_epi32(v)}; }
 
         F32 clamp(F32 low, F32 high) const
         {
@@ -338,6 +339,71 @@ struct Avx2
 
         __m256 v;
         static constexpr int lanes = 8;
+    };
+
+    struct Pcm
+    {
+        static I32 load16(const std::uint8_t* p)
+        {
+            return {_mm256_slli_epi32(U32::loadHalves(p).v, 16)};
+        }
+
+        static I32 load24(const std::uint8_t* p)
+        {
+            const auto order =
+                _mm_setr_epi8(-1, 0, 1, 2, -1, 3, 4, 5, -1, 6, 7, 8, -1, 9, 10, 11);
+            const auto low = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p));
+            const auto high =
+                _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 12));
+            const auto bytes =
+                _mm256_inserti128_si256(_mm256_castsi128_si256(low), high, 1);
+            return {_mm256_shuffle_epi8(bytes, _mm256_broadcastsi128_si256(order))};
+        }
+
+        static void store16(std::uint8_t* p, I32 a)
+        {
+            U32::storeHalves(p, a.asUnsigned().shr<16>());
+        }
+
+        static void store24(std::uint8_t* p, I32 a)
+        {
+            const auto order = _mm_setr_epi8(
+                1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, -1, -1, -1, -1);
+            const auto packed =
+                _mm256_shuffle_epi8(a.v, _mm256_broadcastsi128_si256(order));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(p),
+                             _mm256_castsi256_si128(packed));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(p + 12),
+                             _mm256_extracti128_si256(packed, 1));
+        }
+    };
+
+    struct Stereo
+    {
+        static Stereo load(const float* p)
+        {
+            const auto first = join(p, p + 8);
+            const auto second = join(p + 4, p + 12);
+            return {{_mm256_shuffle_ps(first, second, _MM_SHUFFLE(2, 0, 2, 0))},
+                    {_mm256_shuffle_ps(first, second, _MM_SHUFFLE(3, 1, 3, 1))}};
+        }
+
+        static void store(float* p, const Stereo& a)
+        {
+            const auto low = _mm256_unpacklo_ps(a.left.v, a.right.v);
+            const auto high = _mm256_unpackhi_ps(a.left.v, a.right.v);
+            _mm256_storeu_ps(p, _mm256_permute2f128_ps(low, high, 0x20));
+            _mm256_storeu_ps(p + 8, _mm256_permute2f128_ps(low, high, 0x31));
+        }
+
+        static __m256 join(const float* low, const float* high)
+        {
+            return _mm256_insertf128_ps(
+                _mm256_castps128_ps256(_mm_loadu_ps(low)), _mm_loadu_ps(high), 1);
+        }
+
+        F32 left;
+        F32 right;
     };
 
     // Eight double lanes, in two registers. No FMA either.
