@@ -52,6 +52,12 @@ both ends of memory that has an unreadable page on either side
 checks which kernels `KernelTiers.h` offers (two where the AVX2 tests can run, one elsewhere), that
 they are ordered by lane count, and that repeated lookups return the same stored
 kernel and export each tier once.
+`Tests/HalfFloatTests.cpp` checks the half-float conversions on every backend the CPU
+runs against a branching scalar version of its own: all 65,536 halves widened, and
+three million floats narrowed and rounded, among them every half and every midpoint
+with the floats on either side. The same runs again with flush-to-zero on (not on
+WebAssembly or MSVC for ARM64, where the test cannot set it), and every tail length
+runs against guard values and unreadable pages.
 `Tests/LaneOperationTests.cpp` checks every operation of `I32`, `U32` and `Mask`,
 and `F32`'s division, comparisons and bit operations, on every tier against scalar
 C++, over all pairs of a list of edge values. Rounding, conversions, `fmin` and
@@ -75,7 +81,8 @@ the SIMD win. Its math rows time each backend, with an `avx512` column where the
 CPU has it; `ESIMDBench math` runs them alone. Its interpolation rows, which `ESIMDBench interpolation` runs alone,
 time the kernels of `Tests/InterpolationKernels.cpp` on every tier. Its
 `xorRepeatingKey` rows, alone with `ESIMDBench xor`, compare against a plain loop
-the compiler is free to vectorize. Its
+the compiler is free to vectorize, and so do its half-float rows, alone with
+`ESIMDBench halves`. Its
 min and max rows, which `ESIMDBench minmax` runs alone, compare `F32::min` and
 `F32::fmin` with a `std::fmin` loop: throughput with one and four registers
 per loop step, and a dependent chain. The tests and

@@ -15,6 +15,7 @@
 #include "../Backends.h"
 #include "../Kernels/CompositeOverBlack.h"
 #include "../Kernels/FindByte.h"
+#include "../Kernels/HalfFloat.h"
 #include "../Kernels/HalveBox.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
@@ -255,6 +256,38 @@ __attribute__((target("avx2,fma")))
 void fastCos_avx2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::FastCos, backend::Avx2>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void widenHalves_avx2(const std::uint16_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Avx2>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void widenHalves_avx2(const std::uint32_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Avx2>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void narrowToHalves_avx2(const float* in, std::uint16_t* out, int count)
+{
+    kernels::narrowToHalvesImpl<backend::Avx2>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void roundToHalves_avx2(const float* in, float* out, int count)
+{
+    kernels::roundToHalvesImpl<backend::Avx2>(in, out, count);
 }
 
 } // namespace esimd::backends

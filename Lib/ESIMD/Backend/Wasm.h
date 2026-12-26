@@ -134,6 +134,11 @@ struct Wasm
 
         static void store(std::uint8_t* p, U32 a) { wasm_v128_store(p, a.v); }
 
+        static void storeHalves(std::uint8_t* p, U32 a)
+        {
+            wasm_v128_store64_lane(p, wasm_u16x8_narrow_i32x4(a.v, a.v), 0);
+        }
+
         v128_t v;
         static constexpr int lanes = 4;
     };

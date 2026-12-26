@@ -180,6 +180,14 @@ struct Sse2
             _mm_storeu_si128(reinterpret_cast<__m128i*>(p), a.v);
         }
 
+        // SSE2 packs to 16 bits with signed saturation only, so sign-extend first.
+        static void storeHalves(std::uint8_t* p, U32 a)
+        {
+            const auto extended = _mm_srai_epi32(_mm_slli_epi32(a.v, 16), 16);
+            _mm_storel_epi64(reinterpret_cast<__m128i*>(p),
+                             _mm_packs_epi32(extended, extended));
+        }
+
         __m128i v;
         static constexpr int lanes = 4;
     };

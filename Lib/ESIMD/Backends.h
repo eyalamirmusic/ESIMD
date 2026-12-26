@@ -77,6 +77,11 @@ void tanh_scalar(const float* a, float* out, int count);
 void fastSin_scalar(const float* a, float* out, int count);
 void fastCos_scalar(const float* a, float* out, int count);
 
+void widenHalves_scalar(const std::uint16_t* in, float* out, int count);
+void widenHalves_scalar(const std::uint32_t* in, float* out, int count);
+void narrowToHalves_scalar(const float* in, std::uint16_t* out, int count);
+void roundToHalves_scalar(const float* in, float* out, int count);
+
 #if defined(__x86_64__) || defined(_M_X64)
 void swapRedBlue_sse2(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
 void unpremultiplyRgba8_sse2(const std::uint8_t* in,
@@ -130,6 +135,11 @@ void atan2_sse2(const float* a, const float* b, float* out, int count);
 void tanh_sse2(const float* a, float* out, int count);
 void fastSin_sse2(const float* a, float* out, int count);
 void fastCos_sse2(const float* a, float* out, int count);
+
+void widenHalves_sse2(const std::uint16_t* in, float* out, int count);
+void widenHalves_sse2(const std::uint32_t* in, float* out, int count);
+void narrowToHalves_sse2(const float* in, std::uint16_t* out, int count);
+void roundToHalves_sse2(const float* in, float* out, int count);
 #if defined(ESIMD_HAS_AVX2)
 void swapRedBlue_avx2(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
 void unpremultiplyRgba8_avx2(const std::uint8_t* in,
@@ -183,6 +193,11 @@ void atan2_avx2(const float* a, const float* b, float* out, int count);
 void tanh_avx2(const float* a, float* out, int count);
 void fastSin_avx2(const float* a, float* out, int count);
 void fastCos_avx2(const float* a, float* out, int count);
+
+void widenHalves_avx2(const std::uint16_t* in, float* out, int count);
+void widenHalves_avx2(const std::uint32_t* in, float* out, int count);
+void narrowToHalves_avx2(const float* in, std::uint16_t* out, int count);
+void roundToHalves_avx2(const float* in, float* out, int count);
 #endif
 #if defined(ESIMD_HAS_AVX512)
 void exp_avx512(const float* a, float* out, int count);
@@ -199,6 +214,11 @@ void atan2_avx512(const float* a, const float* b, float* out, int count);
 void tanh_avx512(const float* a, float* out, int count);
 void fastSin_avx512(const float* a, float* out, int count);
 void fastCos_avx512(const float* a, float* out, int count);
+
+void widenHalves_avx512(const std::uint16_t* in, float* out, int count);
+void widenHalves_avx512(const std::uint32_t* in, float* out, int count);
+void narrowToHalves_avx512(const float* in, std::uint16_t* out, int count);
+void roundToHalves_avx512(const float* in, float* out, int count);
 #endif
 #elif defined(__aarch64__) || defined(_M_ARM64)
 void swapRedBlue_neon(const std::uint8_t* in, std::uint8_t* out, int pixelCount);
@@ -253,6 +273,11 @@ void atan2_neon(const float* a, const float* b, float* out, int count);
 void tanh_neon(const float* a, float* out, int count);
 void fastSin_neon(const float* a, float* out, int count);
 void fastCos_neon(const float* a, float* out, int count);
+
+void widenHalves_neon(const std::uint16_t* in, float* out, int count);
+void widenHalves_neon(const std::uint32_t* in, float* out, int count);
+void narrowToHalves_neon(const float* in, std::uint16_t* out, int count);
+void roundToHalves_neon(const float* in, float* out, int count);
 #elif defined(__wasm_simd128__)
 // Chosen at build time, not run time: a module with SIMD128 opcodes in it does
 // not validate on an engine without them, so there is nothing to probe for.
@@ -310,6 +335,11 @@ void atan2_wasm(const float* a, const float* b, float* out, int count);
 void tanh_wasm(const float* a, float* out, int count);
 void fastSin_wasm(const float* a, float* out, int count);
 void fastCos_wasm(const float* a, float* out, int count);
+
+void widenHalves_wasm(const std::uint16_t* in, float* out, int count);
+void widenHalves_wasm(const std::uint32_t* in, float* out, int count);
+void narrowToHalves_wasm(const float* in, std::uint16_t* out, int count);
+void roundToHalves_wasm(const float* in, float* out, int count);
 #endif
 
 } // namespace esimd::backends

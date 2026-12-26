@@ -182,6 +182,13 @@ struct Avx2
             _mm256_storeu_si256(reinterpret_cast<__m256i*>(p), a.v);
         }
 
+        static void storeHalves(std::uint8_t* p, U32 a)
+        {
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(p),
+                             _mm_packus_epi32(_mm256_castsi256_si128(a.v),
+                                              _mm256_extracti128_si256(a.v, 1)));
+        }
+
         __m256i v;
         static constexpr int lanes = 8;
     };

@@ -8,6 +8,7 @@
 #include <ea_data_structures/ea_data_structures.h>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1269,6 +1270,214 @@ void benchXorRepeatingKeys()
             benchXorRepeatingKey(byteCount, inPlace);
 }
 
+// Branch-free loops over 32-bit words, left open to auto-vectorization.
+namespace plainHalves
+{
+std::int32_t selectBelow(std::int32_t magnitude,
+                         std::int32_t limit,
+                         std::int32_t whenBelow,
+                         std::int32_t otherwise)
+{
+    const auto below = (magnitude - limit) >> 31;
+    return (whenBelow & below) | (otherwise & ~below);
+}
+
+std::uint32_t widen(std::uint32_t half)
+{
+    const auto magnitude = static_cast<std::int32_t>(half & 0x7FFFu);
+    const auto subnormal =
+        std::bit_cast<std::int32_t>(static_cast<float>(magnitude) * 0x1p-24f);
+    const auto shifted = magnitude << 13;
+    const auto finite =
+        selectBelow(magnitude, 0x400, subnormal, shifted + 0x38000000);
+    const auto widened =
+        selectBelow(magnitude, 0x7C00, finite, shifted | 0x7F800000);
+    return ((half & 0x8000u) << 16) | static_cast<std::uint32_t>(widened);
+}
+
+std::uint32_t narrow(std::uint32_t bits)
+{
+    const auto magnitude = static_cast<std::int32_t>(bits & 0x7FFFFFFFu);
+    const auto sum = std::bit_cast<float>(magnitude) + 0.5f;
+    const auto subnormal = std::bit_cast<std::int32_t>(sum) - 0x3F000000;
+    const auto rebiased = magnitude - 0x38000000;
+    const auto normal = (rebiased + 0xFFF + ((rebiased >> 13) & 1)) >> 13;
+    const auto nan = 0x7E00 | ((magnitude >> 13) & 0x3FF);
+    const auto finite = selectBelow(magnitude, 0x38800000, subnormal, normal);
+    const auto number = selectBelow(magnitude, 0x477FF000, finite, 0x7C00);
+    const auto narrowed = selectBelow(magnitude, 0x7F800001, number, nan);
+    return ((bits >> 16) & 0x8000u) | static_cast<std::uint32_t>(narrowed);
+}
+
+std::uint32_t round(std::uint32_t bits)
+{
+    const auto magnitude = static_cast<std::int32_t>(bits & 0x7FFFFFFFu);
+    const auto units = (std::bit_cast<float>(magnitude) + 0.5f) - 0.5f;
+    const auto subnormal = std::bit_cast<std::int32_t>(units);
+    const auto roundedUp = bits + 0xFFFu + ((bits >> 13) & 1u);
+    const auto normal = static_cast<std::int32_t>(roundedUp & 0x7FFFE000u);
+    const auto nan = (magnitude & 0x7FFFE000) | 0x400000;
+    const auto finite = selectBelow(magnitude, 0x38800000, subnormal, normal);
+    const auto number = selectBelow(magnitude, 0x477FF000, finite, 0x7F800000);
+    const auto rounded = selectBelow(magnitude, 0x7F800001, number, nan);
+    return (bits & 0x80000000u) | static_cast<std::uint32_t>(rounded);
+}
+
+void widenHalves(const std::uint16_t* in, float* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+        out[i] = std::bit_cast<float>(widen(in[i]));
+}
+
+void widenWords(const std::uint32_t* in, float* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+        out[i] = std::bit_cast<float>(widen(in[i]));
+}
+
+void narrowToHalves(const float* in, std::uint16_t* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+        out[i] =
+            static_cast<std::uint16_t>(narrow(std::bit_cast<std::uint32_t>(in[i])));
+}
+
+void roundToHalves(const float* in, float* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+        out[i] = std::bit_cast<float>(round(std::bit_cast<std::uint32_t>(in[i])));
+}
+} // namespace plainHalves
+
+template <class In, class Out>
+struct HalfFloatRow
+{
+    using Fn = void (*)(const In*, Out*, int);
+
+    const char* name;
+    Fn plain;
+    Fn scalar;
+    Fn baseline;
+    Fn avx2 = nullptr;
+    Fn avx512 = nullptr;
+};
+
+template <class In, class Out>
+void benchHalfFloat(const HalfFloatRow<In, Out>& row, const EA::Vector<In>& source)
+{
+    auto in = source;
+    auto out = EA::Vector<Out>(in.size());
+    const auto count = static_cast<int>(in.size());
+    const auto iters = 200'000'000 / count;
+
+    const auto bestNs = [&](typename HalfFloatRow<In, Out>::Fn fn)
+    {
+        typename HalfFloatRow<In, Out>::Fn volatile call = fn;
+        auto best = 1.0e30;
+        for (int repeat = 0; repeat < 5; ++repeat)
+            best = std::min(best,
+                            timeMs(iters,
+                                   reinterpret_cast<std::uint8_t*>(in.data()),
+                                   count,
+                                   reinterpret_cast<std::uint8_t*>(out.data()),
+                                   [&] { call(in.data(), out.data(), count); }));
+        return best * 1.0e6 / count;
+    };
+
+    const auto plainNs = bestNs(row.plain);
+    std::printf("  %-14s %5d | plain %6.3f ns", row.name, count, plainNs);
+
+    const auto column = [&](const char* name, auto fn)
+    {
+        if (fn == nullptr)
+            return;
+        const auto ns = bestNs(fn);
+        std::printf(" | %-6s %6.3f ns %5.2fx", name, ns, plainNs / ns);
+    };
+
+    column("scalar", row.scalar);
+    column(baselineName(), row.baseline);
+    column("avx2", row.avx2);
+    column("avx512", row.avx512);
+    std::printf("\n");
+}
+
+// Per value, on 64 of them (one chunk of an interpreter's batch) and on 4096.
+void benchHalfFloats()
+{
+    using namespace esimd::backends;
+
+#if defined(__x86_64__) || defined(_M_X64)
+#define ESIMD_BENCH_BASELINE(function) &function##_sse2
+#elif defined(__aarch64__) || defined(_M_ARM64)
+#define ESIMD_BENCH_BASELINE(function) &function##_neon
+#elif defined(__wasm_simd128__)
+#define ESIMD_BENCH_BASELINE(function) &function##_wasm
+#else
+#define ESIMD_BENCH_BASELINE(function) &function##_scalar
+#endif
+
+    auto widen =
+        HalfFloatRow<std::uint16_t, float> {"widenHalves",
+                                            &plainHalves::widenHalves,
+                                            &widenHalves_scalar,
+                                            ESIMD_BENCH_BASELINE(widenHalves)};
+    auto widenWords =
+        HalfFloatRow<std::uint32_t, float> {"widen words",
+                                            &plainHalves::widenWords,
+                                            &widenHalves_scalar,
+                                            ESIMD_BENCH_BASELINE(widenHalves)};
+    auto narrow =
+        HalfFloatRow<float, std::uint16_t> {"narrowToHalves",
+                                            &plainHalves::narrowToHalves,
+                                            &narrowToHalves_scalar,
+                                            ESIMD_BENCH_BASELINE(narrowToHalves)};
+    auto round = HalfFloatRow<float, float> {"roundToHalves",
+                                             &plainHalves::roundToHalves,
+                                             &roundToHalves_scalar,
+                                             ESIMD_BENCH_BASELINE(roundToHalves)};
+#undef ESIMD_BENCH_BASELINE
+
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+    {
+        widen.avx2 = &widenHalves_avx2;
+        widenWords.avx2 = &widenHalves_avx2;
+        narrow.avx2 = &narrowToHalves_avx2;
+        round.avx2 = &roundToHalves_avx2;
+    }
+#endif
+#if defined(ESIMD_HAS_AVX512)
+    if (esimd::cpu::hasAvx512())
+    {
+        widen.avx512 = &widenHalves_avx512;
+        widenWords.avx512 = &widenHalves_avx512;
+        narrow.avx512 = &narrowToHalves_avx512;
+        round.avx512 = &roundToHalves_avx512;
+    }
+#endif
+
+    std::printf("\nhalf-precision floats (plain loop vs ESIMD, per value):\n");
+    for (int count: {64, 4096})
+    {
+        auto halves = EA::Vector<std::uint16_t>(count);
+        auto words = EA::Vector<std::uint32_t>(count);
+        auto floats = Floats(count);
+        for (int i = 0; i < count; ++i)
+        {
+            halves[i] = static_cast<std::uint16_t>(i * 40503);
+            words[i] = halves[i];
+            floats[i] =
+                std::ldexp(static_cast<float>(i * 7919 % 1000 - 500), i % 40 - 30);
+        }
+
+        benchHalfFloat(widen, halves);
+        benchHalfFloat(widenWords, words);
+        benchHalfFloat(narrow, floats);
+        benchHalfFloat(round, floats);
+    }
+}
+
 // Resamples a 5 second, 48 kHz source block by block. The positions of one block
 // are reused with the source pointer moved along, so that they stay in the cache
 // as a caller's would, while the source streams through it.
@@ -1566,6 +1775,12 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    if (argc > 1 && std::strcmp(argv[1], "halves") == 0)
+    {
+        benchHalfFloats();
+        return 0;
+    }
+
     if (argc > 1 && std::strcmp(argv[1], "math") == 0)
     {
         benchMath();
@@ -1624,6 +1839,7 @@ int main(int argc, char** argv)
         benchFindFirst(count);
 
     benchXorRepeatingKeys();
+    benchHalfFloats();
 
     std::printf("\narray primitives (non-vectorized scalar vs %s):\n",
                 baselineName());

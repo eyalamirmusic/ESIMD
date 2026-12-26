@@ -324,6 +324,45 @@ struct Neon
         static constexpr int lanes = 4;
     };
 
+    // One binary16 value for each lane of F32. fcvtl and fcvtn are part of the
+    // base instruction set and ignore the flush-to-zero mode where it could show.
+    struct Halves
+    {
+        static Halves load(const std::uint16_t* p) { return {vld1_u16(p)}; }
+
+        // The upper 16 bits of each word are ignored.
+        static Halves load(const std::uint32_t* p)
+        {
+            return {vmovn_u32(vld1q_u32(p))};
+        }
+
+        static void store(std::uint16_t* p, Halves a) { vst1_u16(p, a.v); }
+
+        // fcvtl sets the quiet bit of a signalling NaN, which this clears again.
+        F32 widen() const
+        {
+            const auto top = vand_u16(v, vdup_n_u16(0x7e00));
+            const auto notQuiet = vceq_u16(top, vdup_n_u16(0x7c00));
+            const auto quietBit =
+                vshll_n_u16(vand_u16(notQuiet, vdup_n_u16(0x40)), 16);
+            const auto converted = vreinterpretq_u32_f32(convert());
+            return {vreinterpretq_f32_u32(vbicq_u32(converted, quietBit))};
+        }
+
+        static Halves narrow(F32 a)
+        {
+            return {vreinterpret_u16_f16(vcvt_f16_f32(a.v))};
+        }
+
+        // narrow leaves no signalling NaN.
+        static F32 round(F32 a) { return {narrow(a).convert()}; }
+
+        float32x4_t convert() const { return vcvt_f32_f16(vreinterpret_f16_u16(v)); }
+
+        uint16x4_t v;
+        static constexpr int lanes = 4;
+    };
+
     // Four double lanes, in two registers.
     struct F64
     {

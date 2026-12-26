@@ -261,6 +261,31 @@ void fastSin(const float* a, float* out, int count);
 // out[i] = cos(a[i]), approximately
 void fastCos(const float* a, float* out, int count);
 
+// --- Half-precision floats ---
+//
+// Conversions between float and the 16-bit IEEE format binary16, `count` values at
+// a time. They are exact or correctly rounded, and bit-identical on every backend,
+// NaNs included. Subnormals of either format are converted as the values they are,
+// even where the CPU is set to flush them to zero.
+
+// Every half has an exact float, so no value changes. A NaN keeps its sign and
+// payload, and a signalling one stays signalling. `in` and `out` must not overlap.
+void widenHalves(const std::uint16_t* in, float* out, int count);
+
+// The same, with each half in the low 16 bits of a word of its own. The upper 16
+// bits are ignored. `out` may be the words themselves, to widen them in place, but
+// must not otherwise overlap them.
+void widenHalves(const std::uint32_t* in, float* out, int count);
+
+// Round each float to the nearest half, ties to even. A magnitude of 65520 or more
+// becomes infinity. A NaN comes out quiet, with its sign and the top bits of its
+// payload. `in` and `out` must not overlap.
+void narrowToHalves(const float* in, std::uint16_t* out, int count);
+
+// Round each float to half precision and keep it as a float: narrowToHalves, then
+// widenHalves. `in` and `out` may be equal (in place) but must not otherwise overlap.
+void roundToHalves(const float* in, float* out, int count);
+
 // --- Float-array reductions ---
 //
 // Unlike the elementwise primitives, a reduction has an accumulation order.

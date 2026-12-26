@@ -43,6 +43,14 @@ the quotient to a multiple of pi/2 with an error-free sum and only then the
 polynomial. `atan2` picks the quotient of 0 / 0 and inf / inf by select, before
 the NaN of the division can reach the result.
 
+The half-float conversions hold for every bit pattern, NaN payloads included, and
+in flush-to-zero mode: `HalfLanes` gives its float operations only inputs and
+results for which that mode changes nothing, and the instructions `Neon` and
+`Avx512` use ignore it wherever it could change a result. Those instructions make a
+signalling NaN quiet when they widen, so `Halves::widen` clears that bit again. On
+ARM the results assume that the default-NaN mode (`FPCR.DN`) is off, as it is unless
+a program turns it on.
+
 `fastSin` and `fastCos` trade accuracy for speed, not determinism: every rule
 above holds for them. They reduce by pi instead of pi/2, so one polynomial does
 and the sign comes from the quotient's parity, and pi is split into three chunks

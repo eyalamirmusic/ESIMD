@@ -2,6 +2,7 @@
 #include "../Backends.h"
 #include "../Kernels/CompositeOverBlack.h"
 #include "../Kernels/FindByte.h"
+#include "../Kernels/HalfFloat.h"
 #include "../Kernels/HalveBox.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
@@ -169,6 +170,26 @@ void fastSin_scalar(const float* a, float* out, int count)
 void fastCos_scalar(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::FastCos, backend::Scalar>(a, out, count);
+}
+
+void widenHalves_scalar(const std::uint16_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Scalar>(in, out, count);
+}
+
+void widenHalves_scalar(const std::uint32_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Scalar>(in, out, count);
+}
+
+void narrowToHalves_scalar(const float* in, std::uint16_t* out, int count)
+{
+    kernels::narrowToHalvesImpl<backend::Scalar>(in, out, count);
+}
+
+void roundToHalves_scalar(const float* in, float* out, int count)
+{
+    kernels::roundToHalvesImpl<backend::Scalar>(in, out, count);
 }
 
 } // namespace esimd::backends
