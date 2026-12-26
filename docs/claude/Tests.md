@@ -52,6 +52,17 @@ both ends of memory that has an unreadable page on either side
 checks which kernels `KernelTiers.h` offers (two where the AVX2 tests can run, one elsewhere), that
 they are ordered by lane count, and that repeated lookups return the same stored
 kernel and export each tier once.
+`Tests/LaneOperationTests.cpp` checks every operation of `I32`, `U32` and `Mask`,
+and `F32`'s division, comparisons and bit operations, on every tier against scalar
+C++, over all pairs of a list of edge values. Rounding, conversions, `fmin` and
+`fmax` also run over a million fixed pseudo-random lanes, and `UniformDivisor` over
+4,000 divisors. `fmin` and `fmax` are compared bit for bit, with a different
+expectation on NEON for a signalling NaN only. The masked memory operations run with every mask, their
+inactive lanes on the inaccessible pages of `GuardedFloats.h`, so touching one
+crashes (WebAssembly has no such pages, and checks only that nothing was written).
+`Tests/LaneOperationKernels.cpp` exports one kernel per operation. AVX-512 and the scalar branch of `Vector.h` are
+covered only by a build made entirely for them (`-march=x86-64-v4` or
+`/arch:AVX512`, and WebAssembly with `ESIMD_WASM_SIMD=OFF`).
 `Tests/Avx2SourceTests.cpp` calls a fused multiply-add in a file added with
 `esimd_target_avx2_sources` and checks that the result was fused. The same file
 exposes the internal `Avx2::floorToInt`, checked against `std::floor`. It has
@@ -64,6 +75,9 @@ the SIMD win. Its math rows time each backend, with an `avx512` column where the
 CPU has it; `ESIMDBench math` runs them alone. Its interpolation rows, which `ESIMDBench interpolation` runs alone,
 time the kernels of `Tests/InterpolationKernels.cpp` on every tier. Its
 `xorRepeatingKey` rows, alone with `ESIMDBench xor`, compare against a plain loop
-the compiler is free to vectorize. The tests and
+the compiler is free to vectorize. Its
+min and max rows, which `ESIMDBench minmax` runs alone, compare `F32::min` and
+`F32::fmin` with a `std::fmin` loop: throughput with one and four registers
+per loop step, and a dependent chain. The tests and
 the benchmark use `EA::Vector`/`EA::Array`/`EA::Span` from
 ea_data_structures as the buffer types `Ops.h` is exercised with.

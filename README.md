@@ -43,7 +43,29 @@ It has two halves:
   unit is compiled for: 4 floats or 2 doubles on SSE2, NEON, SIMD128 and
   scalar, 8 or 4 on AVX2, 16 or 8 on AVX-512. They are header-only on purpose:
   they compile at *your* settings, so a kernel that wants FMA contraction turns
-  it on for its own target.
+  it on for its own target. `esimd::I32` and `esimd::U32` hold as many 32-bit
+  integers as an `F32` holds floats, with wrapping arithmetic, shifts, and bit
+  casts to and from `F32`. Comparing two vectors gives an `esimd::Mask`, which
+  takes the place of a branch:
+
+  ```cpp
+  // x * gain where x is above the threshold, and x elsewhere
+  const auto result = esimd::select(x > threshold, x * gain, x);
+  ```
+
+  Rounding, the conversions between `F32` and the integers, `F32::fmin` and
+  `F32::fmax` give the same result on every instruction set for every input, NaN
+  and out-of-range values included, with two exceptions: which NaN a rounded NaN
+  becomes, and a signalling NaN given to `fmin` or `fmax`, which other CPUs ignore
+  as they do a quiet one, while ARM returns a quiet NaN. `gather`, `scatter` and
+  `storeMasked` reach memory lane by lane, and never touch it for a lane outside
+  their mask. `UniformDivisor` divides a `U32` by a number that all lanes share:
+
+  ```cpp
+  const auto width = esimd::UniformDivisor {imageWidth};
+  const auto pixel = esimd::gather(pixels, y * esimd::U32::broadcast(imageWidth)
+                                               + index % width);
+  ```
 
 `ESIMD/Ops.h` adds buffer-level conveniences over the array primitives for
 anything with `data()` and `size()` — `std::vector`, `std::span`, a fixed array —
@@ -349,7 +371,7 @@ Lib/ESIMD/
   ByteClass.h   The byte-set descriptor the scans take
   YuvToRgb.h    The matrix and range the NV12 conversion takes
   Ops.h         Buffer-level helpers over it
-  Vector.h      The register-level vector types (F32, F64)
+  Vector.h      The register-level vector types (F32, F64, I32, U32, Mask)
   KernelTiers.h Your own kernels, per instruction set and chosen at runtime
   Cpu.h         The runtime checks for AVX2 with FMA and for AVX-512
   Backends.h    Per-backend entry points (internal; the tests and bench use it)

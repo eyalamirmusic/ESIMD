@@ -33,9 +33,21 @@ Two halves with opposite compilation rules, and the distinction is the point:
   registers across a reduction and may want FMA contraction; it turns that on
   for its own target without touching the array half's guarantee. The width
   is whatever the including translation unit is compiled for; nothing in it is
-  runtime-dispatched. It holds two types with the same members: `F32` (4 lanes
-  on SSE2, NEON, SIMD128 and scalar, 8 on AVX2, 16 on AVX-512) and `F64` (half
-  as many doubles: 2, 4 and 8). They are not the backends' lane types below. An
+  runtime-dispatched. Its float types are `F32` (4 lanes on SSE2, NEON, SIMD128
+  and scalar, 8 on AVX2, 16 on AVX-512) and `F64` (half as many doubles: 2, 4 and
+  8). `I32`, `U32` and `Mask` have the lanes of `F32`; only `F32` has division,
+  comparisons and bit casts to them. The `sse2` branch stays SSE2 even under
+  `-msse4.1`, since a branch that varied would need a namespace of its own.
+  Rounding, the float-integer conversions, `fmin`/`fmax`, `gather`, `scatter`,
+  `storeMasked` and `UniformDivisor` have one defined result for every input, so a
+  backend whose instruction differs corrects it (the x86 conversions, the signed
+  indices of the AVX2 and AVX-512 gathers) or emulates the operation. The one
+  exception is `fmin`/`fmax` of a signalling NaN on NEON, where the plain
+  `vminnmq_f32`/`vmaxnmq_f32` give a quiet NaN: correcting that costs up to twice
+  the time. `min` and `max` stay the raw instructions. A masked
+  store must not be written as load, blend and store: another thread may own the
+  inactive lanes.
+  They are not the backends' lane types below. An
   inline namespace per backend keeps two widths apart in one binary (`Tests/MixedWidth*`).
   `KernelTiers.h` adds the runtime choice for a consumer's kernel: the source is
   compiled per tier by `esimd_target_kernel_sources`, each compile exports a struct
