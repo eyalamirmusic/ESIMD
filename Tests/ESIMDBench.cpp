@@ -880,6 +880,10 @@ float stdLog2(float x)
 {
     return std::log2(x);
 }
+float stdLog10(float x)
+{
+    return std::log10(x);
+}
 float stdSin(float x)
 {
     return std::sin(x);
@@ -888,12 +892,54 @@ float stdCos(float x)
 {
     return std::cos(x);
 }
+float stdTan(float x)
+{
+    return std::tan(x);
+}
+float stdAtan(float x)
+{
+    return std::atan(x);
+}
 float stdTanh(float x)
 {
     return std::tanh(x);
 }
 
 using MathFn = void (*)(const float*, float*, int);
+using MathPairFn = void (*)(const float*, const float*, float*, int);
+
+constexpr auto mathCount = 4096;
+
+Floats makeSecondInputs()
+{
+    auto inputs = Floats(mathCount);
+    for (int i = 0; i < mathCount; ++i)
+        inputs[i] = static_cast<float>((i * 53) % 1000 - 500) * 0.008f;
+    return inputs;
+}
+
+// pow or atan2 as a function of its first input alone, with the second in
+// [-4, 4).
+template <MathPairFn Fn>
+void withSecondInput(const float* a, float* out, int n)
+{
+    static const auto second = makeSecondInputs();
+    Fn(a, second.data(), out, n);
+}
+
+void stdAtan2(const float* y, const float* x, float* out, int n)
+{
+    ESIMD_NO_VECTORIZE
+    for (int i = 0; i < n; ++i)
+        out[i] = std::atan2(y[i], x[i]);
+}
+
+void stdPow(const float* a, const float* b, float* out, int n)
+{
+    ESIMD_NO_VECTORIZE
+    for (int i = 0; i < n; ++i)
+        out[i] = std::pow(a[i], b[i]);
+}
 
 struct MathRow
 {
@@ -908,57 +954,94 @@ struct MathRow
 EA::Vector<MathRow> mathRows()
 {
     using namespace esimd::backends;
-    const char* names[] = {
-        "exp", "exp2", "log", "log2", "sin", "fastSin", "cos", "fastCos", "tanh"};
+    const char* names[] = {"exp",
+                           "exp2",
+                           "log",
+                           "log2",
+                           "log10",
+                           "sin",
+                           "fastSin",
+                           "cos",
+                           "fastCos",
+                           "tan",
+                           "atan",
+                           "tanh",
+                           "pow",
+                           "atan2"};
     constexpr auto rowCount = static_cast<int>(std::size(names));
     const MathFn references[] = {&scalarMath<stdExp>,
                                  &scalarMath<stdExp2>,
                                  &scalarMath<stdLog>,
                                  &scalarMath<stdLog2>,
+                                 &scalarMath<stdLog10>,
                                  &scalarMath<stdSin>,
                                  &scalarMath<stdSin>,
                                  &scalarMath<stdCos>,
                                  &scalarMath<stdCos>,
-                                 &scalarMath<stdTanh>};
+                                 &scalarMath<stdTan>,
+                                 &scalarMath<stdAtan>,
+                                 &scalarMath<stdTanh>,
+                                 &withSecondInput<stdPow>,
+                                 &withSecondInput<stdAtan2>};
     const MathFn scalars[] = {&exp_scalar,
                               &exp2_scalar,
                               &log_scalar,
                               &log2_scalar,
+                              &log10_scalar,
                               &sin_scalar,
                               &fastSin_scalar,
                               &cos_scalar,
                               &fastCos_scalar,
-                              &tanh_scalar};
+                              &tan_scalar,
+                              &atan_scalar,
+                              &tanh_scalar,
+                              &withSecondInput<pow_scalar>,
+                              &withSecondInput<atan2_scalar>};
 #if defined(__x86_64__) || defined(_M_X64)
     const MathFn baselines[] = {&exp_sse2,
                                 &exp2_sse2,
                                 &log_sse2,
                                 &log2_sse2,
+                                &log10_sse2,
                                 &sin_sse2,
                                 &fastSin_sse2,
                                 &cos_sse2,
                                 &fastCos_sse2,
-                                &tanh_sse2};
+                                &tan_sse2,
+                                &atan_sse2,
+                                &tanh_sse2,
+                                &withSecondInput<pow_sse2>,
+                                &withSecondInput<atan2_sse2>};
 #elif defined(__aarch64__) || defined(_M_ARM64)
     const MathFn baselines[] = {&exp_neon,
                                 &exp2_neon,
                                 &log_neon,
                                 &log2_neon,
+                                &log10_neon,
                                 &sin_neon,
                                 &fastSin_neon,
                                 &cos_neon,
                                 &fastCos_neon,
-                                &tanh_neon};
+                                &tan_neon,
+                                &atan_neon,
+                                &tanh_neon,
+                                &withSecondInput<pow_neon>,
+                                &withSecondInput<atan2_neon>};
 #elif defined(__wasm_simd128__)
     const MathFn baselines[] = {&exp_wasm,
                                 &exp2_wasm,
                                 &log_wasm,
                                 &log2_wasm,
+                                &log10_wasm,
                                 &sin_wasm,
                                 &fastSin_wasm,
                                 &cos_wasm,
                                 &fastCos_wasm,
-                                &tanh_wasm};
+                                &tan_wasm,
+                                &atan_wasm,
+                                &tanh_wasm,
+                                &withSecondInput<pow_wasm>,
+                                &withSecondInput<atan2_wasm>};
 #else
     const auto& baselines = scalars;
 #endif
@@ -970,11 +1053,16 @@ EA::Vector<MathRow> mathRows()
                                     &exp2_avx2,
                                     &log_avx2,
                                     &log2_avx2,
+                                    &log10_avx2,
                                     &sin_avx2,
                                     &fastSin_avx2,
                                     &cos_avx2,
                                     &fastCos_avx2,
-                                    &tanh_avx2};
+                                    &tan_avx2,
+                                    &atan_avx2,
+                                    &tanh_avx2,
+                                    &withSecondInput<pow_avx2>,
+                                    &withSecondInput<atan2_avx2>};
         std::copy(std::begin(available), std::end(available), avx2);
     }
 #endif
@@ -986,11 +1074,16 @@ EA::Vector<MathRow> mathRows()
                                     &exp2_avx512,
                                     &log_avx512,
                                     &log2_avx512,
+                                    &log10_avx512,
                                     &sin_avx512,
                                     &fastSin_avx512,
                                     &cos_avx512,
                                     &fastCos_avx512,
-                                    &tanh_avx512};
+                                    &tan_avx512,
+                                    &atan_avx512,
+                                    &tanh_avx512,
+                                    &withSecondInput<pow_avx512>,
+                                    &withSecondInput<atan2_avx512>};
         std::copy(std::begin(available), std::end(available), avx512);
     }
 #endif
@@ -1004,9 +1097,11 @@ EA::Vector<MathRow> mathRows()
 
 // The std:: function (scalar, not vectorized) against ESIMD's scalar oracle,
 // its baseline SIMD backend and, where the CPU has them, AVX2 and AVX-512.
-// The inputs lie in (0, 8), inside every function's domain.
-void benchMath(int count)
+// The inputs lie in (0, 8), inside every function's domain. Only the lowest byte
+// of the first is perturbed, which keeps them there.
+void benchMath()
 {
+    constexpr auto count = mathCount;
     auto a = Floats(count);
     for (int i = 0; i < count; ++i)
         a[i] = static_cast<float>((i * 37) % 1000 + 1) * 0.008f;
@@ -1019,7 +1114,7 @@ void benchMath(int count)
         {
             return timeMs(iters,
                           bytes(a),
-                          a.size() * 4,
+                          1,
                           bytes(out),
                           [&] { fn(a.data(), out.data(), count); });
         };
@@ -1084,6 +1179,92 @@ void benchFindFirst(int count)
     }
 #endif
     std::printf("\n");
+}
+
+using XorFn = void (*)(const std::uint8_t*, const std::uint8_t*, std::uint8_t*, int);
+
+XorFn baselineXorRepeatingKey()
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    return &esimd::backends::xorRepeatingKey_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &esimd::backends::xorRepeatingKey_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::xorRepeatingKey_wasm;
+#else
+    return &esimd::backends::xorRepeatingKey_scalar;
+#endif
+}
+
+// Left open to auto-vectorization, as a caller's own loop would be.
+void plainXorRepeatingKey(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount)
+{
+    for (int i = 0; i < byteCount; ++i)
+        out[i] = static_cast<std::uint8_t>(in[i] ^ key[i % 4]);
+}
+
+// Masks one buffer over and over, in place as a received frame is, or into
+// another. Times are in nanoseconds: 64 bytes take only a few. Every function is
+// called through a volatile pointer, so that none is inlined into the loop.
+void benchXorRepeatingKey(int byteCount, bool inPlace)
+{
+    auto src = makeBuffer(byteCount);
+    auto separate = Pixels(byteCount);
+    auto* out = inPlace ? src.data() : separate.data();
+    const std::uint8_t key[] = {0x37, 0xFA, 0x21, 0x8D};
+    const auto iters =
+        static_cast<int>(std::min(20'000'000LL, 4'000'000'000LL / byteCount));
+
+    const auto bestNs = [&](XorFn fn)
+    {
+        XorFn volatile call = fn;
+        auto best = 1.0e30;
+        for (int repeat = 0; repeat < 5; ++repeat)
+            best = std::min(best,
+                            timeMs(iters,
+                                   src.data(),
+                                   byteCount,
+                                   out,
+                                   [&] { call(src.data(), key, out, byteCount); }));
+        return best * 1.0e6;
+    };
+
+    const auto plainNs = bestNs(&plainXorRepeatingKey);
+    const auto gigabytes = [&](double ns) { return byteCount / ns; };
+
+    std::printf("  %7d bytes %-8s | plain %9.1f ns %6.1f GB/s",
+                byteCount,
+                inPlace ? "in place" : "separate",
+                plainNs,
+                gigabytes(plainNs));
+
+    const auto row = [&](const char* name, XorFn fn)
+    {
+        const auto ns = bestNs(fn);
+        std::printf(" | %-5s %9.1f ns %6.1f GB/s %5.2fx",
+                    name,
+                    ns,
+                    gigabytes(ns),
+                    plainNs / ns);
+    };
+
+    row(baselineName(), baselineXorRepeatingKey());
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+        row("avx2", &esimd::backends::xorRepeatingKey_avx2);
+#endif
+    std::printf("\n");
+}
+
+void benchXorRepeatingKeys()
+{
+    std::printf("\nxorRepeatingKey (plain loop vs ESIMD):\n");
+    for (int byteCount: {64, 4096, 1 << 20})
+        for (bool inPlace: {true, false})
+            benchXorRepeatingKey(byteCount, inPlace);
 }
 
 // Resamples a 5 second, 48 kHz source block by block. The positions of one block
@@ -1171,6 +1352,18 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    if (argc > 1 && std::strcmp(argv[1], "xor") == 0)
+    {
+        benchXorRepeatingKeys();
+        return 0;
+    }
+
+    if (argc > 1 && std::strcmp(argv[1], "math") == 0)
+    {
+        benchMath();
+        return 0;
+    }
+
 #if defined(_MSC_VER) && !defined(NDEBUG)
     std::printf("Note: MSVC Debug -- the kernels are /O2 but this benchmark "
                 "harness is /Od; build Release for the cleanest numbers.\n\n");
@@ -1222,13 +1415,16 @@ int main(int argc, char** argv)
     for (int count: {64, 4096, 1'000'000})
         benchFindFirst(count);
 
+    benchXorRepeatingKeys();
+
     std::printf("\narray primitives (non-vectorized scalar vs %s):\n",
                 baselineName());
     benchArrayOps(4096); // cache-resident: shows the vectorization win
     benchArrayOps(4'000'000); // larger than cache: memory-bandwidth-bound
 
-    std::printf("\nmath functions on 4096 elements (std:: scalar vs ESIMD):\n");
-    benchMath(4096);
+    std::printf("\nmath functions on %d elements (std:: scalar vs ESIMD):\n",
+                mathCount);
+    benchMath();
 
     benchInterpolations();
 

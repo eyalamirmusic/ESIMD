@@ -6,6 +6,7 @@
 #include <concepts>
 #include <cstddef>
 #include <type_traits>
+#include <utility>
 
 // Header-only, buffer-level conveniences over the raw primitives in ESIMD.h.
 // Anything contiguous with data()/size() qualifies (EA::Vector, EA::Array,
@@ -116,6 +117,20 @@ void log2(Dst& dst)
     log2(dst.data(), dst.data(), (int) dst.size());
 }
 
+// dst[i] = log10(dst[i])
+template <MutableFloatBuffer Dst>
+void log10(Dst& dst)
+{
+    log10(dst.data(), dst.data(), (int) dst.size());
+}
+
+// dst[i] = dst[i]^exponents[i]
+template <MutableFloatBuffer Dst, FloatBuffer Exponents>
+void pow(Dst& dst, const Exponents& exponents)
+{
+    pow(dst.data(), exponents.data(), dst.data(), commonCount(dst, exponents));
+}
+
 // dst[i] = sin(dst[i])
 template <MutableFloatBuffer Dst>
 void sin(Dst& dst)
@@ -128,6 +143,27 @@ template <MutableFloatBuffer Dst>
 void cos(Dst& dst)
 {
     cos(dst.data(), dst.data(), (int) dst.size());
+}
+
+// dst[i] = tan(dst[i])
+template <MutableFloatBuffer Dst>
+void tan(Dst& dst)
+{
+    tan(dst.data(), dst.data(), (int) dst.size());
+}
+
+// dst[i] = atan(dst[i])
+template <MutableFloatBuffer Dst>
+void atan(Dst& dst)
+{
+    atan(dst.data(), dst.data(), (int) dst.size());
+}
+
+// ys[i] = atan2(ys[i], xs[i])
+template <MutableFloatBuffer Dst, FloatBuffer Xs>
+void atan2(Dst& ys, const Xs& xs)
+{
+    atan2(ys.data(), xs.data(), ys.data(), commonCount(ys, xs));
 }
 
 // dst[i] = tanh(dst[i])
@@ -233,6 +269,26 @@ template <ByteBuffer Buffer>
 int countOf(const Buffer& buffer, const ByteClass& cls)
 {
     return countOf(byteData(buffer), byteCount(buffer), cls);
+}
+
+// --- Byte masking over containers ---
+
+template <typename B>
+concept MutableByteBuffer =
+    ByteBuffer<B>
+    && !std::is_const_v<std::remove_pointer_t<decltype(std::declval<B&>().data())>>;
+
+// buffer[from + i] ^= key[i % 4], up to the end of the buffer. `key` holds at least
+// four bytes. `from` is clamped to the buffer, so a frame can be masked in place
+// after the header and key written before its payload.
+template <MutableByteBuffer Buffer, ByteBuffer Key>
+void xorRepeatingKey(Buffer& buffer, const Key& key, int from = 0)
+{
+    const auto size = byteCount(buffer);
+    from = std::clamp(from, 0, size);
+
+    auto* start = reinterpret_cast<std::uint8_t*>(buffer.data()) + from;
+    xorRepeatingKey(start, byteData(key), start, size - from);
 }
 
 } // namespace esimd

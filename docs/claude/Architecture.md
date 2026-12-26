@@ -47,15 +47,16 @@ Two halves with opposite compilation rules, and the distinction is the point:
 
 - `Common.h` — the shared standard-library includes.
 - `Backend/` — `Scalar`, `Sse2`, `Avx2`, `Neon` and `Wasm` (SIMD128): each a
-  struct of lane types (`U8`, `U32`, and `F32` with its integer companion
+  struct of lane types (`U8`, `U32`, `F64`, and `F32` with its integer companion
   `I32`) with the same operation set. Each also has `floorToInt` and `F4`, a
   group of `F4::pixels` pixels (two in `Avx2`, one in the others) with four
   channels each, which the resize and warp are written over. `Scalar` is the
   reference the SIMD backends mirror lane-for-lane and the oracle the tests
   validate against.
   `Wasm` uses standard SIMD128 only, never relaxed SIMD, whose results are
-  implementation-defined. `Avx512` has only `F32` and `I32`, for the math
-  functions. `Bits.h` holds internal-linkage stand-ins for `<bit>`.
+  implementation-defined. `Avx512` has only `F32`, `F64` and `I32`, for the math
+  functions. `F64` holds one double per `F32` lane, in two registers on the SIMD
+  backends. `Bits.h` holds internal-linkage stand-ins for `<bit>`.
 - `Kernels/` — the image kernels (`SwapRedBlue`, `Unpremultiply`,
   `CompositeOverBlack`, `Nv12ToRgba`, `HalveBox`, `Bilinear`, `ResizeBilinear`,
   `WarpAffine`), each written once as a template over a backend `B`. The first three process `B::U32::lanes`
@@ -76,9 +77,12 @@ Two halves with opposite compilation rules, and the distinction is the point:
   round twice and are not used. The
   resize and the warp locate each pixel's taps in scalar code, blend
   `B::F4::pixels` pixels at a time and also finish the remainder through `Scalar`.
-  `FindByte.h` holds the byte scans and `Math.h` the elementwise math
-  functions (`exp`, `exp2`, `log`, `log2`, `sin`, `cos`, `tanh`,
-  and the less accurate `fastSin`, `fastCos`) over `F32`.
+  `XorRepeatingKey.h` holds the byte masking: `U32` lanes, four vectors at a time,
+  with the key read as one word in memory order so that it is right on either
+  endianness. `FindByte.h` holds the byte scans and `Math.h` the elementwise math
+  functions (`exp`, `exp2`, `log`, `log2`, `log10`, `pow`, `sin`, `cos`, `tan`,
+  `atan`, `atan2`, `tanh`, and the less accurate `fastSin`, `fastCos`) over `F32`, with `F64` inside
+  `log10` and `pow`.
 - `Tu/` — one translation unit per ISA, instantiating the kernels for its
   backend: `Scalar.cpp`, `Baseline.cpp` (SSE2 on x86-64, NEON on arm64,
   SIMD128 on WebAssembly built with `-msimd128` and nothing on WebAssembly
@@ -99,8 +103,9 @@ Two halves with opposite compilation rules, and the distinction is the point:
   `shouldDispatchAvx512` (`CpuFeatures.h`), stricter than `hasAvx512`. That pointer is
   a deliberate, non-inlinable boundary between baseline and AVX2/AVX-512 code.
   `swapRedBlue`, `unpremultiplyRgba8`, `compositeOverBlackToBgra`,
-  `convertNv12ToRgba`, `halveBox`, `resizeBilinear`, `warpAffineInverse` and the
-  byte scans run their AVX2 code on an AVX-512 machine too.
+  `convertNv12ToRgba`, `halveBox`, `resizeBilinear`, `warpAffineInverse`,
+  `xorRepeatingKey` and the byte scans run their AVX2 code on an AVX-512 machine
+  too.
 - `Backends.h` — the per-backend entry points, and the one header of this half,
   besides the arch-guarded ones in `Backend/`, with per-architecture
   conditionals. This half's public interface carries none; `Vector.h`, the other

@@ -8,6 +8,7 @@
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
 #include "../Kernels/WarpAffine.h"
+#include "../Kernels/XorRepeatingKey.h"
 
 // The per-architecture baseline backend, reached without a special compile
 // flag: SSE2 on x86-64 (guaranteed by the ABI), NEON on AArch64 (mandatory),
@@ -97,6 +98,15 @@ int countOf_sse2(const std::uint8_t* data, int count, const ByteClass& cls)
     return kernels::countOfImpl<backend::Sse2>(data, count, cls);
 }
 
+void xorRepeatingKey_sse2(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount)
+{
+    kernels::xorRepeatingKeyImpl<backend::Sse2>(
+        in, kernels::loadKeyWord(key), out, byteCount);
+}
+
 void exp_sse2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Sse2>(a, out, count);
@@ -117,6 +127,16 @@ void log2_sse2(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Log2, backend::Sse2>(a, out, count);
 }
 
+void log10_sse2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log10, backend::Sse2>(a, out, count);
+}
+
+void pow_sse2(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Pow, backend::Sse2>(a, b, out, count);
+}
+
 void sin_sse2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Sin, backend::Sse2>(a, out, count);
@@ -125,6 +145,21 @@ void sin_sse2(const float* a, float* out, int count)
 void cos_sse2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Cos, backend::Sse2>(a, out, count);
+}
+
+void tan_sse2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tan, backend::Sse2>(a, out, count);
+}
+
+void atan_sse2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Atan, backend::Sse2>(a, out, count);
+}
+
+void atan2_sse2(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Atan2, backend::Sse2>(a, b, out, count);
 }
 
 void tanh_sse2(const float* a, float* out, int count)
@@ -227,6 +262,15 @@ int countOf_neon(const std::uint8_t* data, int count, const ByteClass& cls)
     return kernels::countOfImpl<backend::Neon>(data, count, cls);
 }
 
+void xorRepeatingKey_neon(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount)
+{
+    kernels::xorRepeatingKeyImpl<backend::Neon>(
+        in, kernels::loadKeyWord(key), out, byteCount);
+}
+
 void exp_neon(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Neon>(a, out, count);
@@ -247,6 +291,16 @@ void log2_neon(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Log2, backend::Neon>(a, out, count);
 }
 
+void log10_neon(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log10, backend::Neon>(a, out, count);
+}
+
+void pow_neon(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Pow, backend::Neon>(a, b, out, count);
+}
+
 void sin_neon(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Sin, backend::Neon>(a, out, count);
@@ -255,6 +309,21 @@ void sin_neon(const float* a, float* out, int count)
 void cos_neon(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Cos, backend::Neon>(a, out, count);
+}
+
+void tan_neon(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tan, backend::Neon>(a, out, count);
+}
+
+void atan_neon(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Atan, backend::Neon>(a, out, count);
+}
+
+void atan2_neon(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Atan2, backend::Neon>(a, b, out, count);
 }
 
 void tanh_neon(const float* a, float* out, int count)
@@ -357,6 +426,15 @@ int countOf_wasm(const std::uint8_t* data, int count, const ByteClass& cls)
     return kernels::countOfImpl<backend::Wasm>(data, count, cls);
 }
 
+void xorRepeatingKey_wasm(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount)
+{
+    kernels::xorRepeatingKeyImpl<backend::Wasm>(
+        in, kernels::loadKeyWord(key), out, byteCount);
+}
+
 void exp_wasm(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Wasm>(a, out, count);
@@ -377,6 +455,16 @@ void log2_wasm(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Log2, backend::Wasm>(a, out, count);
 }
 
+void log10_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log10, backend::Wasm>(a, out, count);
+}
+
+void pow_wasm(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Pow, backend::Wasm>(a, b, out, count);
+}
+
 void sin_wasm(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Sin, backend::Wasm>(a, out, count);
@@ -385,6 +473,21 @@ void sin_wasm(const float* a, float* out, int count)
 void cos_wasm(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Cos, backend::Wasm>(a, out, count);
+}
+
+void tan_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tan, backend::Wasm>(a, out, count);
+}
+
+void atan_wasm(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Atan, backend::Wasm>(a, out, count);
+}
+
+void atan2_wasm(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Atan2, backend::Wasm>(a, b, out, count);
 }
 
 void tanh_wasm(const float* a, float* out, int count)

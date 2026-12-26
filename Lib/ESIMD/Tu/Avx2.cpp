@@ -22,6 +22,7 @@
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
 #include "../Kernels/WarpAffine.h"
+#include "../Kernels/XorRepeatingKey.h"
 
 namespace esimd::backends
 {
@@ -135,6 +136,18 @@ int countOf_avx2(const std::uint8_t* data, int count, const ByteClass& cls)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx2,fma")))
 #endif
+void xorRepeatingKey_avx2(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount)
+{
+    kernels::xorRepeatingKeyImpl<backend::Avx2>(
+        in, kernels::loadKeyWord(key), out, byteCount);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
 void exp_avx2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Avx2>(a, out, count);
@@ -167,6 +180,22 @@ void log2_avx2(const float* a, float* out, int count)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx2,fma")))
 #endif
+void log10_avx2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log10, backend::Avx2>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void pow_avx2(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Pow, backend::Avx2>(a, b, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
 void sin_avx2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Sin, backend::Avx2>(a, out, count);
@@ -178,6 +207,30 @@ __attribute__((target("avx2,fma")))
 void cos_avx2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Cos, backend::Avx2>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void tan_avx2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tan, backend::Avx2>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void atan_avx2(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Atan, backend::Avx2>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void atan2_avx2(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Atan2, backend::Avx2>(a, b, out, count);
 }
 
 #if defined(__GNUC__) || defined(__clang__)

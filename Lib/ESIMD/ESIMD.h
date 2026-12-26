@@ -165,30 +165,46 @@ void lerp(const float* a, const float* b, float t, float* out, int count);
 
 // --- Elementwise math functions ---
 //
-// Each processes `count` floats; `out` may alias `a`. SIMD-accelerated (SSE2,
+// Each processes `count` floats; `out` may alias an input. SIMD-accelerated (SSE2,
 // AVX2, AVX-512, NEON, WebAssembly SIMD128) and deterministic: every backend,
 // vector width and build gives bit-identical results, on every architecture.
 // They are built only from exactly rounded operations -- no FMA, no hardware
 // estimates -- so they are not correctly rounded, but the error against the
 // exact result, measured over every float input, is at most:
 //
-//   exp 1.0 ULP, exp2 1.25, log 1.0, log2 1.5, sin 1.3, cos 1.3, tanh 1.35
+//   exp 1.0 ULP, exp2 1.25, log 1.0, log2 1.5, log10 0.52, sin 1.3, cos 1.3,
+//   tan 2.0, atan 1.5, tanh 1.35
 //
-// sin and cos hold that bound for |x| <= 65536 (2^16). Beyond it the error
-// grows with |x| (about |x| * 2^-24 absolute) but results stay within [-1, 1];
-// beyond 2^22, where adjacent floats are half a radian apart, the argument is
-// not reduced at all and sin returns 0, cos returns 1.
+// and that of pow and atan2, measured over 2.4 billion pairs each that cover
+// every size of input and result, 0.55 and 1.8. log10 and pow compute in double
+// precision, which is why they are more accurate than the rest.
+//
+// sin, cos and tan hold that bound for |x| <= 65536 (2^16), tan also beside a
+// pole. Beyond it the angle is off by an amount that grows with |x| (about
+// |x| * 2^-24), so results of sin and cos stay within [-1, 1] but one of tan
+// beside a pole can be far off, even in its sign; beyond 2^22, where adjacent
+// floats are half a radian apart, the argument is not reduced at all and sin
+// and tan return 0, cos returns 1.
 //
 // Special values: a NaN input is returned unchanged. exp(+inf) = +inf,
 // exp(-inf) = 0, and exp/exp2 overflow to +inf; results that would be below
 // FLT_MIN (x < ~-87.34 for exp, x < -126 for exp2) are flushed to +0 instead
 // of returned as subnormals. exp2 of an integer, and log2 of a power of two,
-// are exact. log(1) = 0, log(+-0) = -inf, log(+inf) = +inf, log of a negative
-// number is NaN; subnormal inputs are handled. sin(+-0) = +-0, cos(0) = 1,
-// sin and cos of +-inf are NaN. tanh(+-0) = +-0 and tanh saturates to exactly
-// +-1 (at |x| >= ~9, so tanh(+-inf) = +-1). Results assume the default
+// are exact, as is log10 of a power of ten. log(1) = 0, log(+-0) = -inf,
+// log(+inf) = +inf, log of a negative number is NaN, and so for log2 and log10;
+// subnormal inputs are handled. sin(+-0) = +-0, cos(0) = 1, tan(+-0) = +-0, and
+// sin, cos and tan of +-inf are NaN. atan(+-0) = +-0 and atan(+-inf) = +-pi/2.
+// atan2 has the special values of the C function, for zeros and infinities of
+// either sign: atan2(+-0, -0) = +-pi and atan2(+-inf, -inf) = +-3pi/4. It
+// handles a y / x that would overflow, and returns a subnormal result as one.
+// Given two NaNs it returns y. tanh(+-0) = +-0 and tanh saturates to exactly
+// +-1 (at |x| >= ~9, so tanh(+-inf) = +-1). pow has the special values of the C
+// function -- pow(x, +-0) = 1 and pow(1, y) = 1 even for a NaN, a negative base
+// takes its sign from an odd exponent and gives NaN for one that is not whole
+// -- except that results below FLT_MIN in magnitude are flushed to zero, with
+// their sign, so pow(x, 1) of a subnormal x is 0. Results assume the default
 // floating-point environment: a caller that turns on flush-to-zero sees
-// subnormal inputs treated as zero.
+// subnormal inputs treated as zero, and subnormal results of atan2 returned so.
 
 // out[i] = e^a[i]
 void exp(const float* a, float* out, int count);
@@ -202,11 +218,27 @@ void log(const float* a, float* out, int count);
 // out[i] = log2(a[i])
 void log2(const float* a, float* out, int count);
 
+// out[i] = log10(a[i])
+void log10(const float* a, float* out, int count);
+
+// out[i] = a[i]^b[i]; `out` may alias either input
+void pow(const float* a, const float* b, float* out, int count);
+
 // out[i] = sin(a[i])
 void sin(const float* a, float* out, int count);
 
 // out[i] = cos(a[i])
 void cos(const float* a, float* out, int count);
+
+// out[i] = tan(a[i])
+void tan(const float* a, float* out, int count);
+
+// out[i] = atan(a[i])
+void atan(const float* a, float* out, int count);
+
+// out[i] = atan2(y[i], x[i]), the angle of the point (x, y) in [-pi, pi]; `out`
+// may alias either input
+void atan2(const float* y, const float* x, float* out, int count);
 
 // out[i] = tanh(a[i])
 void tanh(const float* a, float* out, int count);
@@ -243,6 +275,18 @@ double sumOfSquares(const float* a, int count);
 // Returns max(|a[i]|), 0.f when count == 0. Max is order-independent, so this
 // one matches a sequential loop exactly.
 float peakAbs(const float* a, int count);
+
+// --- Byte masking ---
+
+// out[i] = in[i] ^ key[i % 4]: XOR `byteCount` bytes with the four bytes at `key`,
+// repeated from the start of the buffer. This is WebSocket payload masking
+// (RFC 6455), and applying it twice gives the input back. No alignment is needed,
+// and only [0, byteCount) is read or written. `in` and `out` may be equal (in
+// place) but must not otherwise overlap.
+void xorRepeatingKey(const std::uint8_t* in,
+                     const std::uint8_t* key,
+                     std::uint8_t* out,
+                     int byteCount);
 
 // --- Byte scanning ---
 //

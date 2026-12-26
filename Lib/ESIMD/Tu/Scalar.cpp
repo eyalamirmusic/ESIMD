@@ -9,6 +9,7 @@
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
 #include "../Kernels/WarpAffine.h"
+#include "../Kernels/XorRepeatingKey.h"
 
 // Scalar backend entry points. Always compiled, on every architecture: it is
 // the correctness oracle and the SIMD kernels' tail fallback.
@@ -91,6 +92,15 @@ int countOf_scalar(const std::uint8_t* data, int count, const ByteClass& cls)
     return kernels::countOfImpl<backend::Scalar>(data, count, cls);
 }
 
+void xorRepeatingKey_scalar(const std::uint8_t* in,
+                            const std::uint8_t* key,
+                            std::uint8_t* out,
+                            int byteCount)
+{
+    kernels::xorRepeatingKeyImpl<backend::Scalar>(
+        in, kernels::loadKeyWord(key), out, byteCount);
+}
+
 void exp_scalar(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Scalar>(a, out, count);
@@ -111,6 +121,16 @@ void log2_scalar(const float* a, float* out, int count)
     kernels::mapImpl<kernels::Log2, backend::Scalar>(a, out, count);
 }
 
+void log10_scalar(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Log10, backend::Scalar>(a, out, count);
+}
+
+void pow_scalar(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Pow, backend::Scalar>(a, b, out, count);
+}
+
 void sin_scalar(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Sin, backend::Scalar>(a, out, count);
@@ -119,6 +139,21 @@ void sin_scalar(const float* a, float* out, int count)
 void cos_scalar(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Cos, backend::Scalar>(a, out, count);
+}
+
+void tan_scalar(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Tan, backend::Scalar>(a, out, count);
+}
+
+void atan_scalar(const float* a, float* out, int count)
+{
+    kernels::mapImpl<kernels::Atan, backend::Scalar>(a, out, count);
+}
+
+void atan2_scalar(const float* a, const float* b, float* out, int count)
+{
+    kernels::mapPairsImpl<kernels::Atan2, backend::Scalar>(a, b, out, count);
 }
 
 void tanh_scalar(const float* a, float* out, int count)

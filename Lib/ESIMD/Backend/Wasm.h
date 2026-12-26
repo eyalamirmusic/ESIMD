@@ -90,6 +90,7 @@ struct Wasm
     {
         U32 operator&(U32 o) const { return {wasm_v128_and(v, o.v)}; }
         U32 operator|(U32 o) const { return {wasm_v128_or(v, o.v)}; }
+        U32 operator^(U32 o) const { return {wasm_v128_xor(v, o.v)}; }
 
         template <int N>
         U32 shl() const
@@ -197,6 +198,8 @@ struct Wasm
         static I32 fromUnsigned(U32 a) { return {a.v}; }
         U32 asUnsigned() const { return {v}; }
 
+        bool allSet() const { return wasm_i32x4_all_true(v); }
+
         static I32 broadcast(std::int32_t x) { return {wasm_i32x4_splat(x)}; }
 
         v128_t v;
@@ -245,6 +248,54 @@ struct Wasm
         static void store(float* p, F32 a) { wasm_v128_store(p, a.v); }
 
         v128_t v;
+        static constexpr int lanes = 4;
+    };
+
+    // Four double lanes, in two vectors.
+    struct F64
+    {
+        F64 operator+(F64 o) const
+        {
+            return {wasm_f64x2_add(low, o.low), wasm_f64x2_add(high, o.high)};
+        }
+
+        F64 operator-(F64 o) const
+        {
+            return {wasm_f64x2_sub(low, o.low), wasm_f64x2_sub(high, o.high)};
+        }
+
+        F64 operator*(F64 o) const
+        {
+            return {wasm_f64x2_mul(low, o.low), wasm_f64x2_mul(high, o.high)};
+        }
+
+        F64 operator/(F64 o) const
+        {
+            return {wasm_f64x2_div(low, o.low), wasm_f64x2_div(high, o.high)};
+        }
+
+        static F64 broadcast(double x)
+        {
+            return {wasm_f64x2_splat(x), wasm_f64x2_splat(x)};
+        }
+
+        static F64 widen(F32 a)
+        {
+            return {
+                wasm_f64x2_promote_low_f32x4(a.v),
+                wasm_f64x2_promote_low_f32x4(wasm_i64x2_shuffle(a.v, a.v, 1, 1))};
+        }
+
+        F32 narrow() const
+        {
+            return {wasm_i64x2_shuffle(wasm_f32x4_demote_f64x2_zero(low),
+                                       wasm_f32x4_demote_f64x2_zero(high),
+                                       0,
+                                       2)};
+        }
+
+        v128_t low;
+        v128_t high;
         static constexpr int lanes = 4;
     };
 };

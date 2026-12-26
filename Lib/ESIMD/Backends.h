@@ -57,12 +57,22 @@ int findFirst_scalar(const std::uint8_t* data, int count, const ByteClass& cls);
 int findFirstNot_scalar(const std::uint8_t* data, int count, const ByteClass& cls);
 int countOf_scalar(const std::uint8_t* data, int count, const ByteClass& cls);
 
+void xorRepeatingKey_scalar(const std::uint8_t* in,
+                            const std::uint8_t* key,
+                            std::uint8_t* out,
+                            int byteCount);
+
 void exp_scalar(const float* a, float* out, int count);
 void exp2_scalar(const float* a, float* out, int count);
 void log_scalar(const float* a, float* out, int count);
 void log2_scalar(const float* a, float* out, int count);
+void log10_scalar(const float* a, float* out, int count);
+void pow_scalar(const float* a, const float* b, float* out, int count);
 void sin_scalar(const float* a, float* out, int count);
 void cos_scalar(const float* a, float* out, int count);
+void tan_scalar(const float* a, float* out, int count);
+void atan_scalar(const float* a, float* out, int count);
+void atan2_scalar(const float* a, const float* b, float* out, int count);
 void tanh_scalar(const float* a, float* out, int count);
 void fastSin_scalar(const float* a, float* out, int count);
 void fastCos_scalar(const float* a, float* out, int count);
@@ -101,12 +111,22 @@ void warpAffineInverse_sse2(const std::uint8_t* src,
 int findFirst_sse2(const std::uint8_t* data, int count, const ByteClass& cls);
 int findFirstNot_sse2(const std::uint8_t* data, int count, const ByteClass& cls);
 int countOf_sse2(const std::uint8_t* data, int count, const ByteClass& cls);
+void xorRepeatingKey_sse2(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount);
+
 void exp_sse2(const float* a, float* out, int count);
 void exp2_sse2(const float* a, float* out, int count);
 void log_sse2(const float* a, float* out, int count);
 void log2_sse2(const float* a, float* out, int count);
+void log10_sse2(const float* a, float* out, int count);
+void pow_sse2(const float* a, const float* b, float* out, int count);
 void sin_sse2(const float* a, float* out, int count);
 void cos_sse2(const float* a, float* out, int count);
+void tan_sse2(const float* a, float* out, int count);
+void atan_sse2(const float* a, float* out, int count);
+void atan2_sse2(const float* a, const float* b, float* out, int count);
 void tanh_sse2(const float* a, float* out, int count);
 void fastSin_sse2(const float* a, float* out, int count);
 void fastCos_sse2(const float* a, float* out, int count);
@@ -144,12 +164,22 @@ void warpAffineInverse_avx2(const std::uint8_t* src,
 int findFirst_avx2(const std::uint8_t* data, int count, const ByteClass& cls);
 int findFirstNot_avx2(const std::uint8_t* data, int count, const ByteClass& cls);
 int countOf_avx2(const std::uint8_t* data, int count, const ByteClass& cls);
+void xorRepeatingKey_avx2(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount);
+
 void exp_avx2(const float* a, float* out, int count);
 void exp2_avx2(const float* a, float* out, int count);
 void log_avx2(const float* a, float* out, int count);
 void log2_avx2(const float* a, float* out, int count);
+void log10_avx2(const float* a, float* out, int count);
+void pow_avx2(const float* a, const float* b, float* out, int count);
 void sin_avx2(const float* a, float* out, int count);
 void cos_avx2(const float* a, float* out, int count);
+void tan_avx2(const float* a, float* out, int count);
+void atan_avx2(const float* a, float* out, int count);
+void atan2_avx2(const float* a, const float* b, float* out, int count);
 void tanh_avx2(const float* a, float* out, int count);
 void fastSin_avx2(const float* a, float* out, int count);
 void fastCos_avx2(const float* a, float* out, int count);
@@ -159,8 +189,13 @@ void exp_avx512(const float* a, float* out, int count);
 void exp2_avx512(const float* a, float* out, int count);
 void log_avx512(const float* a, float* out, int count);
 void log2_avx512(const float* a, float* out, int count);
+void log10_avx512(const float* a, float* out, int count);
+void pow_avx512(const float* a, const float* b, float* out, int count);
 void sin_avx512(const float* a, float* out, int count);
 void cos_avx512(const float* a, float* out, int count);
+void tan_avx512(const float* a, float* out, int count);
+void atan_avx512(const float* a, float* out, int count);
+void atan2_avx512(const float* a, const float* b, float* out, int count);
 void tanh_avx512(const float* a, float* out, int count);
 void fastSin_avx512(const float* a, float* out, int count);
 void fastCos_avx512(const float* a, float* out, int count);
@@ -199,12 +234,22 @@ void warpAffineInverse_neon(const std::uint8_t* src,
 int findFirst_neon(const std::uint8_t* data, int count, const ByteClass& cls);
 int findFirstNot_neon(const std::uint8_t* data, int count, const ByteClass& cls);
 int countOf_neon(const std::uint8_t* data, int count, const ByteClass& cls);
+void xorRepeatingKey_neon(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount);
+
 void exp_neon(const float* a, float* out, int count);
 void exp2_neon(const float* a, float* out, int count);
 void log_neon(const float* a, float* out, int count);
 void log2_neon(const float* a, float* out, int count);
+void log10_neon(const float* a, float* out, int count);
+void pow_neon(const float* a, const float* b, float* out, int count);
 void sin_neon(const float* a, float* out, int count);
 void cos_neon(const float* a, float* out, int count);
+void tan_neon(const float* a, float* out, int count);
+void atan_neon(const float* a, float* out, int count);
+void atan2_neon(const float* a, const float* b, float* out, int count);
 void tanh_neon(const float* a, float* out, int count);
 void fastSin_neon(const float* a, float* out, int count);
 void fastCos_neon(const float* a, float* out, int count);
@@ -246,12 +291,22 @@ void warpAffineInverse_wasm(const std::uint8_t* src,
 int findFirst_wasm(const std::uint8_t* data, int count, const ByteClass& cls);
 int findFirstNot_wasm(const std::uint8_t* data, int count, const ByteClass& cls);
 int countOf_wasm(const std::uint8_t* data, int count, const ByteClass& cls);
+void xorRepeatingKey_wasm(const std::uint8_t* in,
+                          const std::uint8_t* key,
+                          std::uint8_t* out,
+                          int byteCount);
+
 void exp_wasm(const float* a, float* out, int count);
 void exp2_wasm(const float* a, float* out, int count);
 void log_wasm(const float* a, float* out, int count);
 void log2_wasm(const float* a, float* out, int count);
+void log10_wasm(const float* a, float* out, int count);
+void pow_wasm(const float* a, const float* b, float* out, int count);
 void sin_wasm(const float* a, float* out, int count);
 void cos_wasm(const float* a, float* out, int count);
+void tan_wasm(const float* a, float* out, int count);
+void atan_wasm(const float* a, float* out, int count);
+void atan2_wasm(const float* a, const float* b, float* out, int count);
 void tanh_wasm(const float* a, float* out, int count);
 void fastSin_wasm(const float* a, float* out, int count);
 void fastCos_wasm(const float* a, float* out, int count);
