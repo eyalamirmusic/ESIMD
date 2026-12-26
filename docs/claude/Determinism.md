@@ -51,6 +51,13 @@ signalling NaN quiet when they widen, so `Halves::widen` clears that bit again. 
 ARM the results assume that the default-NaN mode (`FPCR.DN`) is off, as it is unless
 a program turns it on.
 
+`floatToInt16` and `floatToInt24` are specified by a double-precision product but
+compute in `F32` (`toFullScale`), which is right only for the top 24 bits. One float,
+0.5 + 2^-23, needs a correction because the double product itself rounds there. After
+any change to `toFullScale`, compare both functions with the definition in `ESIMD.h`
+over all 2^32 floats, as was done for this version on every backend but `Wasm`. It uses
+`clamp` too, after replacing NaN with 0, and neither bound is a zero.
+
 `fastSin` and `fastCos` trade accuracy for speed, not determinism: every rule
 above holds for them. They reduce by pi instead of pi/2, so one polynomial does
 and the sign comes from the quotient's parity, and pi is split into three chunks

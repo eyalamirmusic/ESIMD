@@ -265,9 +265,21 @@ struct Scalar
             return {static_cast<std::int32_t>(v)};
         }
 
+        // Round to nearest, ties to even, under the same limits as truncate().
+        I32 roundToInt() const
+        {
+            constexpr auto wholeFrom = 8388608.f;
+
+            if (!(v > -wholeFrom && v < wholeFrom))
+                return truncate();
+
+            const auto offset = v < 0.f ? -wholeFrom : wholeFrom;
+            return {static_cast<std::int32_t>((v + offset) - offset)};
+        }
+
         // Limit each lane to [low, high]. Backends disagree on what NaN gives and
         // on the sign of a zero equal to a bound, so the result is only for
-        // truncate(), never for bits(). Not for the math kernels.
+        // converting to an integer, never for bits(). Not for the math kernels.
         F32 clamp(F32 low, F32 high) const
         {
             return {v < low.v ? low.v : (high.v < v ? high.v : v)};
@@ -298,6 +310,62 @@ struct Scalar
         static constexpr int lanes = 1;
     };
 
+    // Packed little-endian PCM samples, one in the upper bits of each I32 lane. The
+    // lower bits are zero after a load and ignored by a store. The 16-bit functions
+    // touch `lanes` * 2 bytes. The 24-bit ones touch `lanes` * 3 bytes and, on the
+    // SIMD backends, four more, which a load ignores and a store sets to zero.
+    struct Pcm
+    {
+        static I32 load16(const std::uint8_t* p)
+        {
+            return I32::fromUnsigned({word(p[0], 16) | word(p[1], 24)});
+        }
+
+        static I32 load24(const std::uint8_t* p)
+        {
+            return I32::fromUnsigned(
+                {word(p[0], 8) | word(p[1], 16) | word(p[2], 24)});
+        }
+
+        static void store16(std::uint8_t* p, I32 a)
+        {
+            p[0] = byte(a, 16);
+            p[1] = byte(a, 24);
+        }
+
+        static void store24(std::uint8_t* p, I32 a)
+        {
+            p[0] = byte(a, 8);
+            p[1] = byte(a, 16);
+            p[2] = byte(a, 24);
+        }
+
+        static std::uint32_t word(std::uint8_t x, int shift)
+        {
+            return static_cast<std::uint32_t>(x) << shift;
+        }
+
+        static std::uint8_t byte(I32 a, int shift)
+        {
+            return static_cast<std::uint8_t>(I32::raw(a.v) >> shift);
+        }
+    };
+
+    // The next `lanes` frames of interleaved stereo, split by channel.
+    struct Stereo
+    {
+        static Stereo load(const float* p) { return {{p[0]}, {p[1]}}; }
+
+        static void store(float* p, const Stereo& a)
+        {
+            p[0] = a.left.v;
+            p[1] = a.right.v;
+        }
+
+        F32 left;
+        F32 right;
+    };
+
     // One double for each lane of F32, whatever the number of registers that
     // takes. widen is exact, and narrow rounds to the nearest float.
     struct F64
@@ -307,12 +375,34 @@ struct Scalar
         F64 operator*(F64 o) const { return {v * o.v}; }
         F64 operator/(F64 o) const { return {v / o.v}; }
 
+        // Round toward zero. The value must fit an int32 and not be -0: what the
+        // backends give for any other differs.
+        F64 wholePart() const
+        {
+            return {static_cast<double>(static_cast<std::int32_t>(v))};
+        }
+
         static F64 broadcast(double x) { return {x}; }
         static F64 widen(F32 a) { return {static_cast<double>(a.v)}; }
         F32 narrow() const { return {static_cast<float>(v)}; }
 
         double v;
         static constexpr int lanes = 1;
+    };
+
+    // p[index] and p[index + 1] for each lane of `positions`, truncated to an index.
+    // Reads those floats and no others. No position may be negative or past what
+    // an int32 holds.
+    struct Neighbours
+    {
+        static Neighbours load(const float* p, F64 positions)
+        {
+            const auto index = static_cast<std::int32_t>(positions.v);
+            return {{p[index]}, {p[index + 1]}};
+        }
+
+        F32 at;
+        F32 next;
     };
 };
 

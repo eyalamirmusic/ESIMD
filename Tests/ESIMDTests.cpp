@@ -1910,6 +1910,133 @@ auto tXorMatchesRfc6455Example =
     check(payload == "Hello");
 };
 
+// --- Interpolated read ---
+
+namespace
+{
+using ReadInterpolatedFn = void (*)(const float*, double, double, float*, int);
+
+constexpr double kReadSteps[] = {0.0, 0.25, 0.5, 1.0, 1.0594631, 2.0, 3.7};
+
+// The last one has a fraction that rounds up to 1 in single precision.
+constexpr double kReadPositions[] = {0.0, 0.25, 1.0 / 3.0, 5.75, 2.9999999999};
+
+int readExtent(double position, double step, int count)
+{
+    return count == 0 ? 0 : static_cast<int>(position + (count - 1) * step) + 2;
+}
+
+void fillReadSource(float* data, int size)
+{
+    for (int i = 0; i < size; ++i)
+        data[i] = static_cast<float>((i * 37 + 11) % 1009 - 504) * 0.0137f;
+}
+
+// The volatile products keep the compiler from fusing them with the sums.
+float interpolatedReference(const float* in, double position, double step, int i)
+{
+    const volatile double offset = i * step;
+    const auto p = position + offset;
+    const auto index = static_cast<int>(p);
+    const auto fraction = static_cast<float>(p - index);
+    const volatile float delta = (in[index + 1] - in[index]) * fraction;
+    return in[index] + delta;
+}
+
+void checkReadAt(
+    ReadInterpolatedFn fn, const float* in, double position, double step, int count)
+{
+    constexpr auto untouched = 12345.f;
+    auto got = std::vector<float>(static_cast<std::size_t>(count) + 1, untouched);
+    auto oracle = got;
+    auto reference = got;
+
+    fn(in, position, step, got.data(), count);
+    esimd::backends::readInterpolated_scalar(
+        in, position, step, oracle.data(), count);
+    for (int i = 0; i < count; ++i)
+        reference[static_cast<std::size_t>(i)] =
+            interpolatedReference(in, position, step, i);
+
+    const auto bytes = got.size() * sizeof(float);
+    check(std::memcmp(got.data(), oracle.data(), bytes) == 0);
+    check(std::memcmp(got.data(), reference.data(), bytes) == 0);
+}
+
+// The samples end where one unreadable page begins, and then start where another
+// one ends.
+void checkReadInGuardedMemory(ReadInterpolatedFn fn,
+                              const esimd::tests::GuardedFloats& page)
+{
+    for (auto step: kReadSteps)
+        for (auto position: kReadPositions)
+            for (int count = 0; count <= 70; ++count)
+            {
+                const auto extent = readExtent(position, step, count);
+                checkReadAt(
+                    fn, page.data() + page.size() - extent, position, step, count);
+                checkReadAt(fn, page.data(), position, step, count);
+            }
+}
+
+// Exactly sized heap buffers, so that AddressSanitizer sees any read past the end.
+void checkReadInExactBuffer(ReadInterpolatedFn fn,
+                            double position,
+                            double step,
+                            int count)
+{
+    const auto extent = readExtent(position, step, count);
+    auto source = std::vector<float>(static_cast<std::size_t>(extent));
+    fillReadSource(source.data(), extent);
+    checkReadAt(fn, source.data(), position, step, count);
+}
+
+void checkReadInterpolated(ReadInterpolatedFn fn)
+{
+    const auto page = esimd::tests::GuardedFloats {};
+    fillReadSource(page.data(), page.size());
+    checkReadInGuardedMemory(fn, page);
+
+    for (auto step: kReadSteps)
+    {
+        for (int count: {1, 7, 8, 9, 70})
+            checkReadInExactBuffer(fn, 0.25, step, count);
+
+        checkReadInExactBuffer(fn, 100'000.3, step, 100'003);
+    }
+}
+} // namespace
+
+auto tScalarReadInterpolated =
+    test("ESIMD/scalarReadInterpolatedMatchesReference") = []
+{ checkReadInterpolated(&esimd::backends::readInterpolated_scalar); };
+
+auto tBaselineReadInterpolated =
+    test("ESIMD/baselineReadInterpolatedMatchesScalar") = []
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    checkReadInterpolated(&esimd::backends::readInterpolated_sse2);
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    checkReadInterpolated(&esimd::backends::readInterpolated_neon);
+#elif defined(__wasm_simd128__)
+    checkReadInterpolated(&esimd::backends::readInterpolated_wasm);
+#endif
+};
+
+auto tAvx2ReadInterpolated = test("ESIMD/avx2ReadInterpolatedMatchesScalar") = []
+{
+    if (esimd::tests::canTestAvx2())
+    {
+#if defined(ESIMD_HAS_AVX2)
+        checkReadInterpolated(&esimd::backends::readInterpolated_avx2);
+#endif
+    }
+};
+
+auto tReadInterpolatedDispatch =
+    test("ESIMD/readInterpolatedDispatchMatchesScalar") = []
+{ checkReadInterpolated(&esimd::readInterpolated); };
+
 // --- Math functions ---
 
 namespace
