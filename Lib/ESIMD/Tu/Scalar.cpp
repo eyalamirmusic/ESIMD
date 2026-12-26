@@ -6,6 +6,7 @@
 #include "../Kernels/HalveBox.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
+#include "../Kernels/ReadInterpolated.h"
 #include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
@@ -100,6 +101,13 @@ void xorRepeatingKey_scalar(const std::uint8_t* in,
 {
     kernels::xorRepeatingKeyImpl<backend::Scalar>(
         in, kernels::loadKeyWord(key), out, byteCount);
+}
+
+void readInterpolated_scalar(
+    const float* in, double position, double step, float* out, int count)
+{
+    kernels::readInterpolatedImpl<backend::Scalar>(
+        in, position, step, out, 0, count);
 }
 
 void exp_scalar(const float* a, float* out, int count)

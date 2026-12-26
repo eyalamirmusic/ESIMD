@@ -163,6 +163,26 @@ void multiplyAdd(const float* a, float b, const float* c, float* out, int count)
 // out[i] = a[i] + t * (b[i] - a[i])
 void lerp(const float* a, const float* b, float t, float* out, int count);
 
+// --- Interpolated read ---
+
+// Read `count` samples from `in` with linear interpolation, starting at `position`
+// and `step` apart: resampling at a constant ratio. For each i:
+//
+//     p = position + i * step,  index = int(p),  fraction = float(p - index)
+//     out[i] = in[index] + (in[index + 1] - in[index]) * fraction
+//
+// p is computed in double precision from i, not accumulated, so the error does not
+// grow along the buffer, and the rest in single precision. Each operation rounds on
+// its own, never fused, so every backend and build gives bit-identical results
+// (except which NaN comes out of a NaN or infinite sample).
+//
+// `position` and `step` must be finite and not negative, and every index + 1 must
+// fit an int. Only in[index] and in[index + 1] of the samples asked for are read,
+// both even where the fraction is 0, so `in` may end right after the last of them.
+// `in` and `out` must not overlap. A `count` of 0 reads and writes nothing.
+void readInterpolated(
+    const float* in, double position, double step, float* out, int count);
+
 // --- Elementwise math functions ---
 //
 // Each processes `count` floats; `out` may alias an input. SIMD-accelerated (SSE2,

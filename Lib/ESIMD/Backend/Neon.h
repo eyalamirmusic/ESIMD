@@ -395,9 +395,30 @@ struct Neon
 
         F32 narrow() const { return {vcvt_high_f32_f64(vcvt_f32_f64(low), high)}; }
 
+        F64 wholePart() const { return {vrndq_f64(low), vrndq_f64(high)}; }
+
         float64x2_t low;
         float64x2_t high;
         static constexpr int lanes = 4;
+    };
+
+    struct Neighbours
+    {
+        static Neighbours load(const float* p, F64 positions)
+        {
+            const auto first = loadTwoPairs(p, vcvtq_s64_f64(positions.low));
+            const auto second = loadTwoPairs(p, vcvtq_s64_f64(positions.high));
+            return {{vuzp1q_f32(first, second)}, {vuzp2q_f32(first, second)}};
+        }
+
+        static float32x4_t loadTwoPairs(const float* p, int64x2_t indices)
+        {
+            return vcombine_f32(vld1_f32(p + vgetq_lane_s64(indices, 0)),
+                                vld1_f32(p + vgetq_lane_s64(indices, 1)));
+        }
+
+        F32 at;
+        F32 next;
     };
 };
 

@@ -382,9 +382,52 @@ struct Avx2
                                      1)};
         }
 
+        F64 wholePart() const
+        {
+            constexpr auto towardZero = _MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC;
+            return {_mm256_round_pd(low, towardZero),
+                    _mm256_round_pd(high, towardZero)};
+        }
+
         __m256d low;
         __m256d high;
         static constexpr int lanes = 8;
+    };
+
+    // Loads of pairs, since a gather costs more on most CPUs.
+    struct Neighbours
+    {
+        static Neighbours load(const float* p, F64 positions)
+        {
+            const auto low = _mm256_cvttpd_epi32(positions.low);
+            const auto high = _mm256_cvttpd_epi32(positions.high);
+            const auto first = join(loadTwoPairs(p, _mm_cvtsi128_si64(low)),
+                                    loadTwoPairs(p, _mm_cvtsi128_si64(high)));
+            const auto second = join(loadTwoPairs(p, _mm_extract_epi64(low, 1)),
+                                     loadTwoPairs(p, _mm_extract_epi64(high, 1)));
+            return {{_mm256_shuffle_ps(first, second, _MM_SHUFFLE(2, 0, 2, 0))},
+                    {_mm256_shuffle_ps(first, second, _MM_SHUFFLE(3, 1, 3, 1))}};
+        }
+
+        static __m256 join(__m128 low, __m128 high)
+        {
+            return _mm256_insertf128_ps(_mm256_castps128_ps256(low), high, 1);
+        }
+
+        // The pairs at the indices in the two halves of `indices`.
+        static __m128 loadTwoPairs(const float* p, long long indices)
+        {
+            const auto both = static_cast<std::uint64_t>(indices);
+            const auto* first = p + static_cast<std::uint32_t>(both);
+            const auto* second = p + (both >> 32);
+            const auto low =
+                _mm_loadl_epi64(reinterpret_cast<const __m128i*>(first));
+            return _mm_loadh_pi(_mm_castsi128_ps(low),
+                                reinterpret_cast<const __m64*>(second));
+        }
+
+        F32 at;
+        F32 next;
     };
 };
 

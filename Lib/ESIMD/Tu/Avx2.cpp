@@ -19,6 +19,7 @@
 #include "../Kernels/HalveBox.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
+#include "../Kernels/ReadInterpolated.h"
 #include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
@@ -144,6 +145,15 @@ void xorRepeatingKey_avx2(const std::uint8_t* in,
 {
     kernels::xorRepeatingKeyImpl<backend::Avx2>(
         in, kernels::loadKeyWord(key), out, byteCount);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void readInterpolated_avx2(
+    const float* in, double position, double step, float* out, int count)
+{
+    kernels::readInterpolatedImpl<backend::Avx2>(in, position, step, out, 0, count);
 }
 
 #if defined(__GNUC__) || defined(__clang__)

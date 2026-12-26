@@ -299,9 +299,38 @@ struct Wasm
                                        2)};
         }
 
+        F64 wholePart() const
+        {
+            return {wasm_f64x2_trunc(low), wasm_f64x2_trunc(high)};
+        }
+
         v128_t low;
         v128_t high;
         static constexpr int lanes = 4;
+    };
+
+    struct Neighbours
+    {
+        static Neighbours load(const float* p, F64 positions)
+        {
+            const auto first =
+                loadTwoPairs(p, wasm_i32x4_trunc_sat_f64x2_zero(positions.low));
+            const auto second =
+                loadTwoPairs(p, wasm_i32x4_trunc_sat_f64x2_zero(positions.high));
+            return {{wasm_i32x4_shuffle(first, second, 0, 2, 4, 6)},
+                    {wasm_i32x4_shuffle(first, second, 1, 3, 5, 7)}};
+        }
+
+        // The pairs at the indices in the two low lanes.
+        static v128_t loadTwoPairs(const float* p, v128_t indices)
+        {
+            const auto* first = p + wasm_i32x4_extract_lane(indices, 0);
+            const auto* second = p + wasm_i32x4_extract_lane(indices, 1);
+            return wasm_v128_load64_lane(second, wasm_v128_load64_zero(first), 1);
+        }
+
+        F32 at;
+        F32 next;
     };
 };
 

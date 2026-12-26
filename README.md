@@ -21,6 +21,11 @@ It has two halves:
   optimization in every configuration, with FMA contraction and fast-math off,
   so a Debug build of your app still runs the kernels at speed and gets the
   same bits as a Release one.
+- **Interpolated read** (`ESIMD/ESIMD.h`). `readInterpolated` reads a float buffer
+  at a fractional position and a constant step with linear interpolation, the inner
+  loop of a sampler voice or a varispeed player. Positions are in double precision
+  and do not drift, nothing past the last sample needed is read, and the result is
+  bit-identical everywhere. Same dispatch as the red/blue swap.
 - **Byte scanning** (`ESIMD/ESIMD.h`, `ESIMD/ByteClass.h`). `findFirst`,
   `findFirstNot` and `countOf` test sixteen or thirty-two bytes per step against
   a `ByteClass` — a set of bytes spelled the way a parser thinks about it:
@@ -101,6 +106,17 @@ in place from an optional start offset:
 esimd::xorRepeatingKey(payload, key);        // unmask a received payload
 esimd::xorRepeatingKey(frame, key, header);  // mask what follows the header
 ```
+
+`readInterpolated` takes the position to start from, which the caller moves along
+from block to block:
+
+```cpp
+esimd::readInterpolated(sample.data(), position, ratio, block.data(), blockSize);
+position += blockSize * ratio;
+```
+
+The sample must hold the two neighbours of every position read, up to index
+`int(position + (blockSize - 1) * ratio) + 1`.
 
 ## Math functions
 
@@ -398,8 +414,8 @@ Lib/ESIMD/
   Backends.h    Per-backend entry points (internal; the tests and bench use it)
   Backend/      Scalar, SSE2, AVX2, NEON and WebAssembly SIMD128 lane types
                 (U8, U32, F32, F64, I32, F4), and AVX-512 ones (F32, F64, I32)
-  Kernels/      The image kernels, the byte scans and the math functions,
-                written once over a backend
+  Kernels/      The image kernels, the interpolated read, the byte scans and the
+                math functions, written once over a backend
   Dispatch/     CPU feature detection and the runtime selection
   Tu/           One translation unit per ISA
 Tests/

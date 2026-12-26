@@ -1478,6 +1478,85 @@ void benchHalfFloats()
     }
 }
 
+using ReadInterpolatedFn = void (*)(const float*, double, double, float*, int);
+
+ReadInterpolatedFn baselineReadInterpolated()
+{
+#if defined(__x86_64__) || defined(_M_X64)
+    return &esimd::backends::readInterpolated_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &esimd::backends::readInterpolated_neon;
+#elif defined(__wasm_simd128__)
+    return &esimd::backends::readInterpolated_wasm;
+#else
+    return &esimd::backends::readInterpolated_scalar;
+#endif
+}
+
+// Left open to auto-vectorization, as a caller's own loop would be.
+void plainReadInterpolated(
+    const float* in, double position, double step, float* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto p = position + i * step;
+        const auto index = static_cast<int>(p);
+        const auto fraction = static_cast<float>(p - index);
+        out[i] = in[index] + (in[index + 1] - in[index]) * fraction;
+    }
+}
+
+// Reads the same samples over and over, as from the L1 or L2 cache. Every function
+// is called through a volatile pointer, so that none is inlined into the loop.
+void benchReadInterpolated(int count, double step)
+{
+    constexpr auto position = 0.3;
+    auto source = makeFloats(static_cast<int>(position + count * step) + 2, 97, -48);
+    auto out = Floats(count);
+    const auto iters = 40'000'000 / count;
+
+    const auto bestNs = [&](ReadInterpolatedFn fn)
+    {
+        ReadInterpolatedFn volatile call = fn;
+        auto best = 1.0e30;
+        for (int repeat = 0; repeat < 7; ++repeat)
+            best = std::min(
+                best,
+                timeMs(iters,
+                       bytes(source),
+                       1,
+                       bytes(out),
+                       [&]
+                       { call(source.data(), position, step, out.data(), count); }));
+        return best * 1.0e6 / count;
+    };
+
+    const auto plainNs = bestNs(&plainReadInterpolated);
+    std::printf(
+        "  %5d samples, step %.4f | plain %.3f ns/sample", count, step, plainNs);
+
+    const auto row = [&](const char* name, ReadInterpolatedFn fn)
+    {
+        const auto ns = bestNs(fn);
+        std::printf(" | %-5s %.3f %5.2fx", name, ns, plainNs / ns);
+    };
+
+    row(baselineName(), baselineReadInterpolated());
+#if defined(ESIMD_HAS_AVX2)
+    if (esimd::cpu::hasAvx2Fma())
+        row("avx2", &esimd::backends::readInterpolated_avx2);
+#endif
+    std::printf("\n");
+}
+
+void benchReadsInterpolated()
+{
+    std::printf("\nreadInterpolated (plain loop vs ESIMD):\n");
+    for (int count: {32, 128, 1024})
+        for (double step: {0.25, 1.0594631, 4.0})
+            benchReadInterpolated(count, step);
+}
+
 // Resamples a 5 second, 48 kHz source block by block. The positions of one block
 // are reused with the source pointer moved along, so that they stay in the cache
 // as a caller's would, while the source streams through it.
@@ -1781,6 +1860,12 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    if (argc > 1 && std::strcmp(argv[1], "read") == 0)
+    {
+        benchReadsInterpolated();
+        return 0;
+    }
+
     if (argc > 1 && std::strcmp(argv[1], "math") == 0)
     {
         benchMath();
@@ -1840,6 +1925,7 @@ int main(int argc, char** argv)
 
     benchXorRepeatingKeys();
     benchHalfFloats();
+    benchReadsInterpolated();
 
     std::printf("\narray primitives (non-vectorized scalar vs %s):\n",
                 baselineName());

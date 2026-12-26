@@ -14,7 +14,10 @@ multiples and odd remainders), the resize and the warp over a fixed list of imag
 sizes — and the dispatched entry
 points against the oracle again. `xorRepeatingKey` is checked on every backend
 against a plain loop, for every length up to 300 and one large one, at unaligned
-offsets, in place and separate, with guard bytes around the output. An AVX2 case self-skips on a CPU or in a build without it, and
+offsets, in place and separate, with guard bytes around the output. `readInterpolated`
+is checked on every backend against the oracle and a plain loop that cannot fuse, for
+every count up to 70 at both ends of `GuardedFloats` memory and in exactly sized
+buffers. An AVX2 case self-skips on a CPU or in a build without it, and
 so does `ESIMD/avx512MathMatchesScalar`, which checks the twelve one-input
 AVX-512 math functions. A skipped case still counts as passed, but `Tests/IsaTiers.h`, which
 every such case goes through, prints one line per tier and process, such as
@@ -82,7 +85,7 @@ CPU has it; `ESIMDBench math` runs them alone. Its interpolation rows, which `ES
 time the kernels of `Tests/InterpolationKernels.cpp` on every tier. Its
 `xorRepeatingKey` rows, alone with `ESIMDBench xor`, compare against a plain loop
 the compiler is free to vectorize, and so do its half-float rows, alone with
-`ESIMDBench halves`. Its
+`ESIMDBench halves`, and its `readInterpolated` rows, alone with `ESIMDBench read`. Its
 min and max rows, which `ESIMDBench minmax` runs alone, compare `F32::min` and
 `F32::fmin` with a `std::fmin` loop: throughput with one and four registers
 per loop step, and a dependent chain. The tests and

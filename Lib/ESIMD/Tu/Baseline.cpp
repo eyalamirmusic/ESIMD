@@ -5,6 +5,7 @@
 #include "../Kernels/HalveBox.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
+#include "../Kernels/ReadInterpolated.h"
 #include "../Kernels/ResizeBilinear.h"
 #include "../Kernels/SwapRedBlue.h"
 #include "../Kernels/Unpremultiply.h"
@@ -106,6 +107,12 @@ void xorRepeatingKey_sse2(const std::uint8_t* in,
 {
     kernels::xorRepeatingKeyImpl<backend::Sse2>(
         in, kernels::loadKeyWord(key), out, byteCount);
+}
+
+void readInterpolated_sse2(
+    const float* in, double position, double step, float* out, int count)
+{
+    kernels::readInterpolatedImpl<backend::Sse2>(in, position, step, out, 0, count);
 }
 
 void exp_sse2(const float* a, float* out, int count)
@@ -292,6 +299,12 @@ void xorRepeatingKey_neon(const std::uint8_t* in,
         in, kernels::loadKeyWord(key), out, byteCount);
 }
 
+void readInterpolated_neon(
+    const float* in, double position, double step, float* out, int count)
+{
+    kernels::readInterpolatedImpl<backend::Neon>(in, position, step, out, 0, count);
+}
+
 void exp_neon(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Neon>(a, out, count);
@@ -474,6 +487,12 @@ void xorRepeatingKey_wasm(const std::uint8_t* in,
 {
     kernels::xorRepeatingKeyImpl<backend::Wasm>(
         in, kernels::loadKeyWord(key), out, byteCount);
+}
+
+void readInterpolated_wasm(
+    const float* in, double position, double step, float* out, int count)
+{
+    kernels::readInterpolatedImpl<backend::Wasm>(in, position, step, out, 0, count);
 }
 
 void exp_wasm(const float* a, float* out, int count)

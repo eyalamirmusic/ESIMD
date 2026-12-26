@@ -342,9 +342,41 @@ struct Sse2
             return {_mm_movelh_ps(_mm_cvtpd_ps(low), _mm_cvtpd_ps(high))};
         }
 
+        F64 wholePart() const
+        {
+            return {_mm_cvtepi32_pd(_mm_cvttpd_epi32(low)),
+                    _mm_cvtepi32_pd(_mm_cvttpd_epi32(high))};
+        }
+
         __m128d low;
         __m128d high;
         static constexpr int lanes = 4;
+    };
+
+    struct Neighbours
+    {
+        static Neighbours load(const float* p, F64 positions)
+        {
+            const auto first = loadTwoPairs(p, _mm_cvttpd_epi32(positions.low));
+            const auto second = loadTwoPairs(p, _mm_cvttpd_epi32(positions.high));
+            return {{_mm_shuffle_ps(first, second, _MM_SHUFFLE(2, 0, 2, 0))},
+                    {_mm_shuffle_ps(first, second, _MM_SHUFFLE(3, 1, 3, 1))}};
+        }
+
+        // The pairs at the indices in the two low lanes.
+        static __m128 loadTwoPairs(const float* p, __m128i indices)
+        {
+            const auto both = static_cast<std::uint64_t>(_mm_cvtsi128_si64(indices));
+            const auto* first = p + static_cast<std::uint32_t>(both);
+            const auto* second = p + (both >> 32);
+            const auto low =
+                _mm_loadl_epi64(reinterpret_cast<const __m128i*>(first));
+            return _mm_loadh_pi(_mm_castsi128_ps(low),
+                                reinterpret_cast<const __m64*>(second));
+        }
+
+        F32 at;
+        F32 next;
     };
 };
 

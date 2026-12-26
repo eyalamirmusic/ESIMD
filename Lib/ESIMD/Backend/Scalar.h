@@ -307,12 +307,34 @@ struct Scalar
         F64 operator*(F64 o) const { return {v * o.v}; }
         F64 operator/(F64 o) const { return {v / o.v}; }
 
+        // Round toward zero. The value must fit an int32 and not be -0: what the
+        // backends give for any other differs.
+        F64 wholePart() const
+        {
+            return {static_cast<double>(static_cast<std::int32_t>(v))};
+        }
+
         static F64 broadcast(double x) { return {x}; }
         static F64 widen(F32 a) { return {static_cast<double>(a.v)}; }
         F32 narrow() const { return {static_cast<float>(v)}; }
 
         double v;
         static constexpr int lanes = 1;
+    };
+
+    // p[index] and p[index + 1] for each lane of `positions`, truncated to an index.
+    // Reads those floats and no others. No position may be negative or past what
+    // an int32 holds.
+    struct Neighbours
+    {
+        static Neighbours load(const float* p, F64 positions)
+        {
+            const auto index = static_cast<std::int32_t>(positions.v);
+            return {{p[index]}, {p[index + 1]}};
+        }
+
+        F32 at;
+        F32 next;
     };
 };
 

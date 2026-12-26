@@ -61,6 +61,8 @@ void xorRepeatingKey_scalar(const std::uint8_t* in,
                             const std::uint8_t* key,
                             std::uint8_t* out,
                             int byteCount);
+void readInterpolated_scalar(
+    const float* in, double position, double step, float* out, int count);
 
 void exp_scalar(const float* a, float* out, int count);
 void exp2_scalar(const float* a, float* out, int count);
@@ -120,6 +122,8 @@ void xorRepeatingKey_sse2(const std::uint8_t* in,
                           const std::uint8_t* key,
                           std::uint8_t* out,
                           int byteCount);
+void readInterpolated_sse2(
+    const float* in, double position, double step, float* out, int count);
 
 void exp_sse2(const float* a, float* out, int count);
 void exp2_sse2(const float* a, float* out, int count);
@@ -178,6 +182,8 @@ void xorRepeatingKey_avx2(const std::uint8_t* in,
                           const std::uint8_t* key,
                           std::uint8_t* out,
                           int byteCount);
+void readInterpolated_avx2(
+    const float* in, double position, double step, float* out, int count);
 
 void exp_avx2(const float* a, float* out, int count);
 void exp2_avx2(const float* a, float* out, int count);
@@ -258,6 +264,8 @@ void xorRepeatingKey_neon(const std::uint8_t* in,
                           const std::uint8_t* key,
                           std::uint8_t* out,
                           int byteCount);
+void readInterpolated_neon(
+    const float* in, double position, double step, float* out, int count);
 
 void exp_neon(const float* a, float* out, int count);
 void exp2_neon(const float* a, float* out, int count);
@@ -320,6 +328,8 @@ void xorRepeatingKey_wasm(const std::uint8_t* in,
                           const std::uint8_t* key,
                           std::uint8_t* out,
                           int byteCount);
+void readInterpolated_wasm(
+    const float* in, double position, double step, float* out, int count);
 
 void exp_wasm(const float* a, float* out, int count);
 void exp2_wasm(const float* a, float* out, int count);

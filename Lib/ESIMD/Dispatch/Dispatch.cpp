@@ -212,6 +212,25 @@ XorFn pickXorRepeatingKey() noexcept
 #endif
 }
 
+using ReadInterpolatedFn = void (*)(const float*, double, double, float*, int);
+
+ReadInterpolatedFn pickReadInterpolated() noexcept
+{
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return &backends::readInterpolated_avx2;
+#endif
+    return &backends::readInterpolated_sse2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return &backends::readInterpolated_neon;
+#elif defined(__wasm_simd128__)
+    return &backends::readInterpolated_wasm;
+#else
+    return &backends::readInterpolated_scalar;
+#endif
+}
+
 using MathFn = void (*)(const float*, float*, int);
 using MathPairFn = void (*)(const float*, const float*, float*, int);
 
@@ -544,6 +563,13 @@ void xorRepeatingKey(const std::uint8_t* in,
 {
     static const XorFn fn = pickXorRepeatingKey();
     fn(in, key, out, byteCount);
+}
+
+void readInterpolated(
+    const float* in, double position, double step, float* out, int count)
+{
+    static const ReadInterpolatedFn fn = pickReadInterpolated();
+    fn(in, position, step, out, count);
 }
 
 void exp(const float* a, float* out, int count)
