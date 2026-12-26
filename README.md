@@ -38,6 +38,10 @@ It has two halves:
   accurate `fastSin` and `fastCos`, over float arrays, with the same runtime dispatch, plus
   AVX-512 on CPUs that run it at full clock speed (Intel Ice Lake and later, AMD
   Zen 4 and later), and bit-identical on every backend and architecture (see below).
+- **Half-precision floats** (`ESIMD/ESIMD.h`). `widenHalves` and `narrowToHalves`
+  convert between `float` and 16-bit IEEE halves, and `roundToHalves` rounds floats
+  to half precision in place. Same dispatch as the math functions, AVX-512 included
+  (see below).
 - **Register-level vector types** (`ESIMD/Vector.h`). `esimd::F32` (floats) and
   `esimd::F64` (doubles) wrap one register of whatever width the translation
   unit is compiled for: 4 floats or 2 doubles on SSE2, NEON, SIMD128 and
@@ -153,6 +157,23 @@ exponent is whole. The flush below `FLT_MIN` is the one difference, and it makes
 `pow(x, 1)` of a subnormal `x` zero. A register holds half as many doubles, so on
 NEON and SSE2 `pow` is only 1.05 to 1.35 times the speed of a `std::pow` loop; with
 AVX2 it is 2.5 times, and with AVX-512 4 times.
+
+## Half-precision floats
+
+```cpp
+esimd::widenHalves(halves.data(), floats.data(), count);     // uint16_t to float
+esimd::narrowToHalves(floats.data(), halves.data(), count);  // float to uint16_t
+esimd::roundToHalves(floats.data(), floats.data(), count);   // float to float
+esimd::widenHalves(halves, floats);                          // Ops.h: any buffers
+```
+
+Widening is exact. Narrowing rounds to the nearest half, ties to even, and a
+magnitude of 65520 or more becomes infinity. Subnormals are handled in both formats,
+even if the CPU is set to flush them to zero. A NaN keeps its sign and as much of its
+payload as fits; narrowing makes a signalling one quiet, and widening does not.
+
+`widenHalves` also takes `uint32_t` words with a half in the low 16 bits of each, and
+can then write the floats over the words.
 
 ## Using it
 

@@ -341,6 +341,59 @@ const MathBackend& mathBackend() noexcept
     return backend;
 }
 
+struct HalfFloatBackend
+{
+    void (*widen)(const std::uint16_t*, float*, int);
+    void (*widenWords)(const std::uint32_t*, float*, int);
+    void (*narrow)(const float*, std::uint16_t*, int);
+    void (*round)(const float*, float*, int);
+};
+
+HalfFloatBackend pickHalfFloatBackend() noexcept
+{
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(ESIMD_HAS_AVX512)
+    if (cpu::shouldDispatchAvx512())
+        return {&backends::widenHalves_avx512,
+                &backends::widenHalves_avx512,
+                &backends::narrowToHalves_avx512,
+                &backends::roundToHalves_avx512};
+#endif
+#if defined(ESIMD_HAS_AVX2)
+    if (cpu::hasAvx2Fma())
+        return {&backends::widenHalves_avx2,
+                &backends::widenHalves_avx2,
+                &backends::narrowToHalves_avx2,
+                &backends::roundToHalves_avx2};
+#endif
+    return {&backends::widenHalves_sse2,
+            &backends::widenHalves_sse2,
+            &backends::narrowToHalves_sse2,
+            &backends::roundToHalves_sse2};
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    return {&backends::widenHalves_neon,
+            &backends::widenHalves_neon,
+            &backends::narrowToHalves_neon,
+            &backends::roundToHalves_neon};
+#elif defined(__wasm_simd128__)
+    return {&backends::widenHalves_wasm,
+            &backends::widenHalves_wasm,
+            &backends::narrowToHalves_wasm,
+            &backends::roundToHalves_wasm};
+#else
+    return {&backends::widenHalves_scalar,
+            &backends::widenHalves_scalar,
+            &backends::narrowToHalves_scalar,
+            &backends::roundToHalves_scalar};
+#endif
+}
+
+const HalfFloatBackend& halfFloatBackend() noexcept
+{
+    static const HalfFloatBackend backend = pickHalfFloatBackend();
+    return backend;
+}
+
 } // namespace
 
 void swapRedBlue(const std::uint8_t* in, std::uint8_t* out, int pixelCount)
@@ -561,6 +614,26 @@ void fastSin(const float* a, float* out, int count)
 void fastCos(const float* a, float* out, int count)
 {
     mathBackend().fastCos(a, out, count);
+}
+
+void widenHalves(const std::uint16_t* in, float* out, int count)
+{
+    halfFloatBackend().widen(in, out, count);
+}
+
+void widenHalves(const std::uint32_t* in, float* out, int count)
+{
+    halfFloatBackend().widenWords(in, out, count);
+}
+
+void narrowToHalves(const float* in, std::uint16_t* out, int count)
+{
+    halfFloatBackend().narrow(in, out, count);
+}
+
+void roundToHalves(const float* in, float* out, int count)
+{
+    halfFloatBackend().round(in, out, count);
 }
 
 } // namespace esimd

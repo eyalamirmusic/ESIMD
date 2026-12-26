@@ -9,7 +9,7 @@
 // AVX-512 backend (512-bit, F + BW + DQ + VL). Only ever compiled inside
 // Tu/Avx512.cpp, which carries the -mavx512* (or /arch:AVX512) flags and is
 // reached only through the runtime dispatcher when the CPU supports them. It
-// holds the lane types of the math kernels alone.
+// holds the lane types of the math and half-float kernels alone.
 namespace esimd::backend
 {
 
@@ -88,6 +88,52 @@ struct Avx512
         }
 
         __m512 v;
+        static constexpr int lanes = 16;
+    };
+
+    // One binary16 value for each lane of F32. The conversions are part of
+    // AVX-512F, unlike AVX2, and ignore the flush-to-zero mode.
+    struct Halves
+    {
+        static Halves load(const std::uint16_t* p)
+        {
+            return {_mm256_loadu_si256(reinterpret_cast<const __m256i*>(p))};
+        }
+
+        // The upper 16 bits of each word are ignored.
+        static Halves load(const std::uint32_t* p)
+        {
+            return {_mm512_cvtepi32_epi16(_mm512_loadu_si512(p))};
+        }
+
+        static void store(std::uint16_t* p, Halves a)
+        {
+            _mm256_storeu_si256(reinterpret_cast<__m256i*>(p), a.v);
+        }
+
+        // vcvtph2ps sets the quiet bit of a signalling NaN, which this clears again.
+        F32 widen() const
+        {
+            const auto top = _mm256_and_si256(v, _mm256_set1_epi16(0x7e00));
+            const auto notQuiet =
+                _mm256_cmpeq_epi16_mask(top, _mm256_set1_epi16(0x7c00));
+            const auto converted = _mm512_castps_si512(convert());
+            return {_mm512_castsi512_ps(_mm512_mask_andnot_epi32(
+                converted, notQuiet, _mm512_set1_epi32(0x400000), converted))};
+        }
+
+        static Halves narrow(F32 a)
+        {
+            return {
+                _mm512_cvtps_ph(a.v, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC)};
+        }
+
+        // narrow leaves no signalling NaN.
+        static F32 round(F32 a) { return {narrow(a).convert()}; }
+
+        __m512 convert() const { return _mm512_cvtph_ps(v); }
+
+        __m256i v;
         static constexpr int lanes = 16;
     };
 

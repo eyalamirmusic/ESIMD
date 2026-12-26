@@ -67,7 +67,7 @@ Two halves with opposite compilation rules, and the distinction is the point:
   validate against.
   `Wasm` uses standard SIMD128 only, never relaxed SIMD, whose results are
   implementation-defined. `Avx512` has only `F32`, `F64` and `I32`, for the math
-  functions. `F64` holds one double per `F32` lane, in two registers on the SIMD
+  functions, and `Halves`, for the half-float ones. `F64` holds one double per `F32` lane, in two registers on the SIMD
   backends. `Bits.h` holds internal-linkage stand-ins for `<bit>`.
 - `Kernels/` — the image kernels (`SwapRedBlue`, `Unpremultiply`,
   `CompositeOverBlack`, `Nv12ToRgba`, `HalveBox`, `Bilinear`, `ResizeBilinear`,
@@ -94,13 +94,17 @@ Two halves with opposite compilation rules, and the distinction is the point:
   endianness. `FindByte.h` holds the byte scans and `Math.h` the elementwise math
   functions (`exp`, `exp2`, `log`, `log2`, `log10`, `pow`, `sin`, `cos`, `tan`,
   `atan`, `atan2`, `tanh`, and the less accurate `fastSin`, `fastCos`) over `F32`, with `F64` inside
-  `log10` and `pow`.
+  `log10` and `pow`. `HalfFloat.h` holds the binary16 conversions (`widenHalves`,
+  `narrowToHalves`, `roundToHalves`): `HalfLanes` does them with integer arithmetic
+  over `I32`, except on `Neon` and `Avx512`, whose lane type `Halves` uses the
+  conversion instructions. `Avx2` does not: F16C is a CPU feature of its own, which
+  neither its flags nor `hasAvx2Fma` ask for.
 - `Tu/` — one translation unit per ISA, instantiating the kernels for its
   backend: `Scalar.cpp`, `Baseline.cpp` (SSE2 on x86-64, NEON on arm64,
   SIMD128 on WebAssembly built with `-msimd128` and nothing on WebAssembly
   without it, where dispatch falls back to `Scalar`; the ISA the whole target
   is compiled for), `Avx2.cpp` (`-mavx2 -mfma` / `/arch:AVX2`) and `Avx512.cpp`
-  (`-mavx512*` / `/arch:AVX512`, math functions only), the only two files with
+  (`-mavx512*` / `/arch:AVX512`, math and half-float functions only), the only two files with
   ISA flags of their own. `ArrayOps.cpp` holds the
   float-array primitives and reductions: memory-bound and auto-vectorized, so
   they need no backend and no dispatch. Its `map` overloads give an input that
@@ -111,7 +115,7 @@ Two halves with opposite compilation rules, and the distinction is the point:
   `hasAvx512`, always false off x86-64, wasm included), declared in the public `Cpu.h`;
   `Dispatch/Cpu.h` only forwards to it for existing includes.
   `Dispatch.cpp` is the public entry points, each resolving its backend once
-  into a function pointer; only the math functions go above AVX2, and only if
+  into a function pointer; only the math and half-float functions go above AVX2, and only if
   `shouldDispatchAvx512` (`CpuFeatures.h`), stricter than `hasAvx512`. That pointer is
   a deliberate, non-inlinable boundary between baseline and AVX2/AVX-512 code.
   `swapRedBlue`, `unpremultiplyRgba8`, `compositeOverBlackToBgra`,

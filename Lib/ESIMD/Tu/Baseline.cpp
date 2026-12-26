@@ -1,6 +1,7 @@
 #include "../Backends.h"
 #include "../Kernels/CompositeOverBlack.h"
 #include "../Kernels/FindByte.h"
+#include "../Kernels/HalfFloat.h"
 #include "../Kernels/HalveBox.h"
 #include "../Kernels/Math.h"
 #include "../Kernels/Nv12ToRgba.h"
@@ -177,6 +178,26 @@ void fastCos_sse2(const float* a, float* out, int count)
     kernels::mapImpl<kernels::FastCos, backend::Sse2>(a, out, count);
 }
 
+void widenHalves_sse2(const std::uint16_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Sse2>(in, out, count);
+}
+
+void widenHalves_sse2(const std::uint32_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Sse2>(in, out, count);
+}
+
+void narrowToHalves_sse2(const float* in, std::uint16_t* out, int count)
+{
+    kernels::narrowToHalvesImpl<backend::Sse2>(in, out, count);
+}
+
+void roundToHalves_sse2(const float* in, float* out, int count)
+{
+    kernels::roundToHalvesImpl<backend::Sse2>(in, out, count);
+}
+
 } // namespace esimd::backends
 
 #elif defined(__aarch64__) || defined(_M_ARM64)
@@ -341,6 +362,26 @@ void fastCos_neon(const float* a, float* out, int count)
     kernels::mapImpl<kernels::FastCos, backend::Neon>(a, out, count);
 }
 
+void widenHalves_neon(const std::uint16_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Neon>(in, out, count);
+}
+
+void widenHalves_neon(const std::uint32_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Neon>(in, out, count);
+}
+
+void narrowToHalves_neon(const float* in, std::uint16_t* out, int count)
+{
+    kernels::narrowToHalvesImpl<backend::Neon>(in, out, count);
+}
+
+void roundToHalves_neon(const float* in, float* out, int count)
+{
+    kernels::roundToHalvesImpl<backend::Neon>(in, out, count);
+}
+
 } // namespace esimd::backends
 
 #elif defined(__wasm_simd128__)
@@ -503,6 +544,26 @@ void fastSin_wasm(const float* a, float* out, int count)
 void fastCos_wasm(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::FastCos, backend::Wasm>(a, out, count);
+}
+
+void widenHalves_wasm(const std::uint16_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Wasm>(in, out, count);
+}
+
+void widenHalves_wasm(const std::uint32_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Wasm>(in, out, count);
+}
+
+void narrowToHalves_wasm(const float* in, std::uint16_t* out, int count)
+{
+    kernels::narrowToHalvesImpl<backend::Wasm>(in, out, count);
+}
+
+void roundToHalves_wasm(const float* in, float* out, int count)
+{
+    kernels::roundToHalvesImpl<backend::Wasm>(in, out, count);
 }
 
 } // namespace esimd::backends

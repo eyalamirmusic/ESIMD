@@ -7,6 +7,7 @@ nano_add_executable(ESIMDTests
         Avx2SourceTests.cpp
         ConversionTests.cpp
         GuardedFloats.cpp
+        HalfFloatTests.cpp
         IsaTiers.cpp
         LaneOperationTests.cpp
         MixedWidthTests.cpp

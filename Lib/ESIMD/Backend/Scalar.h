@@ -131,6 +131,14 @@ struct Scalar
             std::memcpy(p, &a.v, sizeof(a.v));
         }
 
+        // Narrow each lane to 16 bits, writing `lanes` * 2 bytes and no more. Every
+        // lane must be below 2^16.
+        static void storeHalves(std::uint8_t* p, U32 a)
+        {
+            const auto half = static_cast<std::uint16_t>(a.v);
+            std::memcpy(p, &half, sizeof(half));
+        }
+
         std::uint32_t v;
         static constexpr int lanes = 1;
     };

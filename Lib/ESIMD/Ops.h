@@ -187,6 +187,40 @@ void fastCos(Dst& dst)
     fastCos(dst.data(), dst.data(), (int) dst.size());
 }
 
+template <typename B>
+concept HalfBuffer = requires(const B& b) {
+    { b.data() } -> std::convertible_to<const std::uint16_t*>;
+    { b.size() } -> std::convertible_to<int>;
+};
+
+template <typename B>
+concept MutableHalfBuffer = HalfBuffer<B> && requires(B& b) {
+    { b.data() } -> std::convertible_to<std::uint16_t*>;
+};
+
+// dst[i] = the float equal to the half in src[i]
+template <MutableFloatBuffer Dst, HalfBuffer Src>
+void widenHalves(const Src& src, Dst& dst)
+{
+    const auto count = std::min((int) src.size(), (int) dst.size());
+    widenHalves(src.data(), dst.data(), count);
+}
+
+// dst[i] = the half nearest src[i]
+template <MutableHalfBuffer Dst, FloatBuffer Src>
+void narrowToHalves(const Src& src, Dst& dst)
+{
+    const auto count = std::min((int) src.size(), (int) dst.size());
+    narrowToHalves(src.data(), dst.data(), count);
+}
+
+// dst[i] = dst[i], rounded to half precision
+template <MutableFloatBuffer Dst>
+void roundToHalves(Dst& dst)
+{
+    roundToHalves(dst.data(), dst.data(), (int) dst.size());
+}
+
 // sum(src[i]^2)
 template <FloatBuffer Src>
 double sumOfSquares(const Src& src)

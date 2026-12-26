@@ -1,4 +1,4 @@
-// AVX-512 backend entry points, for the math functions only. This is the ONLY
+// AVX-512 backend entry points, for the math and half-float functions only. This is the ONLY
 // translation unit compiled with the AVX-512 flags (-mavx512f/bw/dq/vl /
 // /arch:AVX512, applied per-source by CMake), under the same rules as
 // Tu/Avx2.cpp: single-arch x86-64 only, arch-guarded, and reached only through a
@@ -8,6 +8,7 @@
 
 #include "../Backend/Avx512.h"
 #include "../Backends.h"
+#include "../Kernels/HalfFloat.h"
 #include "../Kernels/Math.h"
 
 namespace esimd::backends
@@ -123,6 +124,38 @@ __attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
 void fastCos_avx512(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::FastCos, backend::Avx512>(a, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
+#endif
+void widenHalves_avx512(const std::uint16_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Avx512>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
+#endif
+void widenHalves_avx512(const std::uint32_t* in, float* out, int count)
+{
+    kernels::widenHalvesImpl<backend::Avx512>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
+#endif
+void narrowToHalves_avx512(const float* in, std::uint16_t* out, int count)
+{
+    kernels::narrowToHalvesImpl<backend::Avx512>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512bw,avx512dq,avx512vl")))
+#endif
+void roundToHalves_avx512(const float* in, float* out, int count)
+{
+    kernels::roundToHalvesImpl<backend::Avx512>(in, out, count);
 }
 
 } // namespace esimd::backends
