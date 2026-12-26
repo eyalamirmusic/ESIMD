@@ -3,6 +3,7 @@
 #include <ESIMD/Backends.h>
 #include <ESIMD/ESIMD.h>
 #include <ESIMD/KernelTiers.h>
+#include <ESIMD/Vector.h>
 
 #include <ea_data_structures/ea_data_structures.h>
 
@@ -12,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <limits>
 
 // Micro-benchmark comparing the scalar reference against the active SIMD backend
 // for the ESIMD kernels, plus the float-array primitives (auto-vectorized vs
@@ -1336,10 +1338,216 @@ void benchInterpolations()
         for (double ratio: {1.0, 1.0595})
             benchInterpolation(blockSize, ratio);
 }
+
+struct StdFmin
+{
+    static float min(float a, float b) { return std::fmin(a, b); }
+    static float max(float a, float b) { return std::fmax(a, b); }
+};
+
+struct VectorMin
+{
+    static esimd::F32 min(esimd::F32 a, esimd::F32 b)
+    {
+        return esimd::F32::min(a, b);
+    }
+    static esimd::F32 max(esimd::F32 a, esimd::F32 b)
+    {
+        return esimd::F32::max(a, b);
+    }
+};
+
+struct VectorFmin
+{
+    static esimd::F32 min(esimd::F32 a, esimd::F32 b)
+    {
+        return esimd::F32::fmin(a, b);
+    }
+    static esimd::F32 max(esimd::F32 a, esimd::F32 b)
+    {
+        return esimd::F32::fmax(a, b);
+    }
+};
+
+struct LimitAbove
+{
+    template <class Ops, class T>
+    static T apply(T x, T, T high)
+    {
+        return Ops::min(x, high);
+    }
+};
+
+struct LimitBelow
+{
+    template <class Ops, class T>
+    static T apply(T x, T low, T)
+    {
+        return Ops::max(x, low);
+    }
+};
+
+struct LimitBoth
+{
+    template <class Ops, class T>
+    static T apply(T x, T low, T high)
+    {
+        return Ops::min(Ops::max(x, low), high);
+    }
+};
+
+using LimitFn =
+    void (*)(const float* x, const float* low, const float* high, float* out, int n);
+
+template <class Limit, class Ops>
+void limitScalar(
+    const float* x, const float* low, const float* high, float* out, int n)
+{
+    for (int i = 0; i < n; ++i)
+        out[i] = Limit::template apply<Ops>(x[i], low[i], high[i]);
+}
+
+template <class Limit, class Ops>
+void limitScalarChain(
+    const float* x, const float* low, const float* high, float* out, int n)
+{
+    auto last = x[0];
+    ESIMD_NO_VECTORIZE
+    for (int i = 0; i < n; ++i)
+        last = Limit::template apply<Ops>(last, low[i], high[i]);
+    out[0] = last;
+}
+
+// n is a multiple of registersPerStep * F32::lanes.
+template <class Limit, class Ops, int registersPerStep>
+void limitVector(
+    const float* x, const float* low, const float* high, float* out, int n)
+{
+    using esimd::F32;
+    for (int first = 0; first < n; first += registersPerStep * F32::lanes)
+        for (int r = 0; r < registersPerStep; ++r)
+        {
+            const auto i = first + r * F32::lanes;
+            F32::store(out + i,
+                       Limit::template apply<Ops>(F32::load(x + i),
+                                                  F32::load(low + i),
+                                                  F32::load(high + i)));
+        }
+}
+
+template <class Limit, class Ops>
+void limitVectorChain(
+    const float* x, const float* low, const float* high, float* out, int n)
+{
+    using esimd::F32;
+    auto last = F32::load(x);
+    for (int i = 0; i < n; i += F32::lanes)
+        last = Limit::template apply<Ops>(
+            last, F32::load(low + i), F32::load(high + i));
+    F32::store(out, last);
+}
+
+struct LimitVariant
+{
+    const char* name;
+    LimitFn oneRegister;
+    LimitFn fourRegisters;
+    LimitFn chain;
+};
+
+template <class Limit, class Ops>
+LimitVariant vectorLimitVariant(const char* name)
+{
+    return {name,
+            &limitVector<Limit, Ops, 1>,
+            &limitVector<Limit, Ops, 4>,
+            &limitVectorChain<Limit, Ops>};
+}
+
+template <class Limit>
+EA::Vector<LimitVariant> limitVariants()
+{
+    auto variants = EA::Vector<LimitVariant> {};
+    variants.add({"std::fmin loop",
+                  &limitScalar<Limit, StdFmin>,
+                  &limitScalar<Limit, StdFmin>,
+                  &limitScalarChain<Limit, StdFmin>});
+    variants.add(vectorLimitVariant<Limit, VectorMin>("F32::min"));
+    variants.add(vectorLimitVariant<Limit, VectorFmin>("F32::fmin"));
+    return variants;
+}
+
+Floats makeLimitOperand(int count, int step, float offset)
+{
+    auto data = Floats(count);
+    for (int i = 0; i < count; ++i)
+    {
+        data[i] = static_cast<float>((i * step) % 1000) * 0.002f - 1.f + offset;
+        if (i % 97 == step % 97)
+            data[i] = std::numeric_limits<float>::quiet_NaN();
+        else if (i % 41 == step % 41)
+            data[i] = -0.f;
+        else if (i % 43 == step % 43)
+            data[i] = 0.f;
+    }
+    return data;
+}
+
+template <class Limit>
+void benchLimit(const char* name)
+{
+    constexpr auto count = 1024;
+    constexpr auto iters = 20'000;
+    constexpr auto repeats = 5;
+
+    auto x = makeLimitOperand(count, 37, 0.f);
+    const auto low = makeLimitOperand(count, 53, -0.5f);
+    const auto high = makeLimitOperand(count, 71, 0.5f);
+    auto out = Floats(count);
+
+    const auto nsPerElement = [&](LimitFn limit, const float* first)
+    {
+        const auto pass = [&]
+        { limit(first, low.data(), high.data(), out.data(), count); };
+
+        auto bestMs = timeMs(iters, bytes(x), 1, bytes(out), pass);
+        for (int repeat = 1; repeat < repeats; ++repeat)
+            bestMs = std::min(bestMs, timeMs(iters, bytes(x), 1, bytes(out), pass));
+        return bestMs * 1e6 / count;
+    };
+
+    for (const auto& variant: limitVariants<Limit>())
+    {
+        // A chain starts from the previous pass's result, or the CPU would run
+        // the end of one pass and the start of the next at the same time.
+        std::printf("  %-5s | %-14s | one register %.4f | four registers %.4f"
+                    " | chain %.4f ns/element\n",
+                    name,
+                    variant.name,
+                    nsPerElement(variant.oneRegister, x.data()),
+                    nsPerElement(variant.fourRegisters, x.data()),
+                    nsPerElement(variant.chain, out.data()));
+    }
+}
+
+void benchLimits()
+{
+    std::printf(
+        "\nmin, max and clamp on 1024 floats, by registers per loop step:\n");
+    benchLimit<LimitAbove>("min");
+    benchLimit<LimitBelow>("max");
+    benchLimit<LimitBoth>("clamp");
+}
 } // namespace
 
 int main(int argc, char** argv)
 {
+    if (argc > 1 && std::strcmp(argv[1], "minmax") == 0)
+    {
+        benchLimits();
+        return 0;
+    }
+
     if (argc > 1 && std::strcmp(argv[1], "interpolation") == 0)
     {
         benchInterpolations();
@@ -1427,6 +1635,7 @@ int main(int argc, char** argv)
     benchMath();
 
     benchInterpolations();
+    benchLimits();
 
     std::printf("\nchecksum %llu\n", static_cast<unsigned long long>(gSink));
     return 0;

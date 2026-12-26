@@ -8,10 +8,11 @@ nano_add_executable(ESIMDTests
         ConversionTests.cpp
         GuardedFloats.cpp
         IsaTiers.cpp
+        LaneOperationTests.cpp
         MixedWidthTests.cpp
         TARGETS ESIMD ea_data_structures)
 
-esimd_target_kernel_sources(ESIMDTests MixedWidthKernels.cpp)
+esimd_target_kernel_sources(ESIMDTests LaneOperationKernels.cpp MixedWidthKernels.cpp)
 
 esimd_target_avx2_sources(ESIMDTests Avx2Source.cpp)
 esimd_target_supports_avx2(ESIMDTests _esimd_tests_have_avx2)
