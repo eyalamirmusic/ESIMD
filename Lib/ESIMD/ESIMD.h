@@ -185,8 +185,9 @@ void readInterpolated(
 
 // --- Audio sample formats ---
 //
-// Conversions between float samples and packed little-endian integer PCM, as in a
-// WAV file, and between interleaved stereo and a buffer per channel. The byte
+// Conversions between float samples and packed integer PCM, and between interleaved
+// stereo and a buffer per channel. PCM is little-endian, as in a WAV file, and
+// big-endian, as in an AIFF file, for the functions with BE in their name. The byte
 // pointers may have any alignment. No function reads or writes past the `count`
 // samples or `frames` frames it is given, and no input may overlap an output. Every
 // backend gives the same bits, whether or not the CPU flushes subnormals to zero.
@@ -199,9 +200,16 @@ void interleave(const float* left, const float* right, float* out, int frames);
 
 // out[i] = sample / 32768, exactly. `in` holds count * 2 bytes.
 void int16ToFloat(const std::uint8_t* in, float* out, int count);
+void int16BEToFloat(const std::uint8_t* in, float* out, int count);
 
 // out[i] = sample / 8388608, exactly. `in` holds count * 3 bytes.
 void int24ToFloat(const std::uint8_t* in, float* out, int count);
+void int24BEToFloat(const std::uint8_t* in, float* out, int count);
+
+// out[i] = sample / 2147483648, rounded to the nearest float, ties to even. `in`
+// holds count * 4 bytes.
+void int32ToFloat(const std::uint8_t* in, float* out, int count);
+void int32BEToFloat(const std::uint8_t* in, float* out, int count);
 
 // Each sample is the top 16 or 24 bits of a 32-bit one, so it is rounded down and
 // not to nearest. The 32-bit sample is
@@ -211,9 +219,15 @@ void int24ToFloat(const std::uint8_t* in, float* out, int count);
 //
 // `out` holds count * 2 bytes.
 void floatToInt16(const float* in, std::uint8_t* out, int count);
+void floatToInt16BE(const float* in, std::uint8_t* out, int count);
 
 // The same with the top 24 bits. `out` holds count * 3 bytes.
 void floatToInt24(const float* in, std::uint8_t* out, int count);
+void floatToInt24BE(const float* in, std::uint8_t* out, int count);
+
+// The whole 32-bit sample. `out` holds count * 4 bytes.
+void floatToInt32(const float* in, std::uint8_t* out, int count);
+void floatToInt32BE(const float* in, std::uint8_t* out, int count);
 
 // --- Elementwise math functions ---
 //

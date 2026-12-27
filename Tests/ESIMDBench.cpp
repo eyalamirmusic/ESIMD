@@ -1631,6 +1631,95 @@ void floatToInt24(const float* in, std::uint8_t* out, int count)
         out[3 * i + 2] = static_cast<std::uint8_t>(word >> 24);
     }
 }
+
+void int32ToFloat(const std::uint8_t* in, float* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = static_cast<std::uint32_t>(in[4 * i])
+                          | (static_cast<std::uint32_t>(in[4 * i + 1]) << 8)
+                          | (static_cast<std::uint32_t>(in[4 * i + 2]) << 16)
+                          | (static_cast<std::uint32_t>(in[4 * i + 3]) << 24);
+        out[i] = static_cast<float>(static_cast<std::int32_t>(word)) / 2147483648.f;
+    }
+}
+
+void floatToInt32(const float* in, std::uint8_t* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = fullScale(in[i]);
+        out[4 * i] = static_cast<std::uint8_t>(word);
+        out[4 * i + 1] = static_cast<std::uint8_t>(word >> 8);
+        out[4 * i + 2] = static_cast<std::uint8_t>(word >> 16);
+        out[4 * i + 3] = static_cast<std::uint8_t>(word >> 24);
+    }
+}
+
+void int16BEToFloat(const std::uint8_t* in, float* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = in[2 * i + 1] | (in[2 * i] << 8);
+        out[i] = static_cast<float>(static_cast<std::int16_t>(word)) / 32768.f;
+    }
+}
+
+void int24BEToFloat(const std::uint8_t* in, float* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = (static_cast<std::uint32_t>(in[3 * i + 2]) << 8)
+                          | (static_cast<std::uint32_t>(in[3 * i + 1]) << 16)
+                          | (static_cast<std::uint32_t>(in[3 * i]) << 24);
+        out[i] = static_cast<float>(static_cast<std::int32_t>(word)) / 2147483648.f;
+    }
+}
+
+void int32BEToFloat(const std::uint8_t* in, float* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = static_cast<std::uint32_t>(in[4 * i + 3])
+                          | (static_cast<std::uint32_t>(in[4 * i + 2]) << 8)
+                          | (static_cast<std::uint32_t>(in[4 * i + 1]) << 16)
+                          | (static_cast<std::uint32_t>(in[4 * i]) << 24);
+        out[i] = static_cast<float>(static_cast<std::int32_t>(word)) / 2147483648.f;
+    }
+}
+
+void floatToInt16BE(const float* in, std::uint8_t* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = fullScale(in[i]);
+        out[2 * i] = static_cast<std::uint8_t>(word >> 24);
+        out[2 * i + 1] = static_cast<std::uint8_t>(word >> 16);
+    }
+}
+
+void floatToInt24BE(const float* in, std::uint8_t* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = fullScale(in[i]);
+        out[3 * i] = static_cast<std::uint8_t>(word >> 24);
+        out[3 * i + 1] = static_cast<std::uint8_t>(word >> 16);
+        out[3 * i + 2] = static_cast<std::uint8_t>(word >> 8);
+    }
+}
+
+void floatToInt32BE(const float* in, std::uint8_t* out, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        const auto word = fullScale(in[i]);
+        out[4 * i] = static_cast<std::uint8_t>(word >> 24);
+        out[4 * i + 1] = static_cast<std::uint8_t>(word >> 16);
+        out[4 * i + 2] = static_cast<std::uint8_t>(word >> 8);
+        out[4 * i + 3] = static_cast<std::uint8_t>(word);
+    }
+}
 } // namespace plainSamples
 
 template <class Fn>
@@ -1661,7 +1750,7 @@ void benchSampleFormat(
     };
 
     const auto plainNs = bestNs(row.plain);
-    std::printf("  %-12s %7d | plain %6.3f ns", row.name, count, plainNs);
+    std::printf("  %-14s %7d | plain %6.3f ns", row.name, count, plainNs);
 
     const auto column = [&](const char* name, Fn fn)
     {
@@ -1700,6 +1789,14 @@ void benchSampleFormats()
     auto from24 = ESIMD_BENCH_ROW(int24ToFloat);
     auto to16 = ESIMD_BENCH_ROW(floatToInt16);
     auto to24 = ESIMD_BENCH_ROW(floatToInt24);
+    auto from32 = ESIMD_BENCH_ROW(int32ToFloat);
+    auto to32 = ESIMD_BENCH_ROW(floatToInt32);
+    auto from16BE = ESIMD_BENCH_ROW(int16BEToFloat);
+    auto from24BE = ESIMD_BENCH_ROW(int24BEToFloat);
+    auto from32BE = ESIMD_BENCH_ROW(int32BEToFloat);
+    auto to16BE = ESIMD_BENCH_ROW(floatToInt16BE);
+    auto to24BE = ESIMD_BENCH_ROW(floatToInt24BE);
+    auto to32BE = ESIMD_BENCH_ROW(floatToInt32BE);
 #undef ESIMD_BENCH_ROW
 #undef ESIMD_BENCH_BASELINE
 
@@ -1712,6 +1809,14 @@ void benchSampleFormats()
         from24.avx2 = &int24ToFloat_avx2;
         to16.avx2 = &floatToInt16_avx2;
         to24.avx2 = &floatToInt24_avx2;
+        from32.avx2 = &int32ToFloat_avx2;
+        to32.avx2 = &floatToInt32_avx2;
+        from16BE.avx2 = &int16BEToFloat_avx2;
+        from24BE.avx2 = &int24BEToFloat_avx2;
+        from32BE.avx2 = &int32BEToFloat_avx2;
+        to16BE.avx2 = &floatToInt16BE_avx2;
+        to24BE.avx2 = &floatToInt24BE_avx2;
+        to32BE.avx2 = &floatToInt32BE_avx2;
     }
 #endif
 
@@ -1737,12 +1842,12 @@ void benchSampleFormats()
                           { fn(in.data(), in.data() + count, out.data(), count); });
 
         const auto fromPcm = [&](auto fn) { fn(bytes(in), out.data(), count); };
-        benchSampleFormat(from16, count, in, out, fromPcm);
-        benchSampleFormat(from24, count, in, out, fromPcm);
+        for (const auto& row: {from16, from24, from32, from16BE, from24BE, from32BE})
+            benchSampleFormat(row, count, in, out, fromPcm);
 
         const auto toPcm = [&](auto fn) { fn(in.data(), bytes(out), count); };
-        benchSampleFormat(to16, count, in, out, toPcm);
-        benchSampleFormat(to24, count, in, out, toPcm);
+        for (const auto& row: {to16, to24, to32, to16BE, to24BE, to32BE})
+            benchSampleFormat(row, count, in, out, toPcm);
     }
 }
 

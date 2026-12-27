@@ -142,6 +142,52 @@ void floatToInt24_scalar(const float* in, std::uint8_t* out, int count)
     kernels::floatToPcmImpl<backend::Scalar, kernels::Pcm24>(in, out, count);
 }
 
+void int32ToFloat_scalar(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Scalar, kernels::Pcm32>(in, out, count);
+}
+
+void floatToInt32_scalar(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Scalar, kernels::Pcm32>(in, out, count);
+}
+
+void int16BEToFloat_scalar(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm16>;
+    kernels::pcmToFloatImpl<backend::Scalar, Format>(in, out, count);
+}
+
+void int24BEToFloat_scalar(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm24>;
+    kernels::pcmToFloatImpl<backend::Scalar, Format>(in, out, count);
+}
+
+void int32BEToFloat_scalar(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm32>;
+    kernels::pcmToFloatImpl<backend::Scalar, Format>(in, out, count);
+}
+
+void floatToInt16BE_scalar(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm16>;
+    kernels::floatToPcmImpl<backend::Scalar, Format>(in, out, count);
+}
+
+void floatToInt24BE_scalar(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm24>;
+    kernels::floatToPcmImpl<backend::Scalar, Format>(in, out, count);
+}
+
+void floatToInt32BE_scalar(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm32>;
+    kernels::floatToPcmImpl<backend::Scalar, Format>(in, out, count);
+}
+
 void exp_scalar(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Scalar>(a, out, count);

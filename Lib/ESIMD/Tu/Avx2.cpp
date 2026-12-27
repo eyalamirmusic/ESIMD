@@ -209,6 +209,76 @@ void floatToInt24_avx2(const float* in, std::uint8_t* out, int count)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx2,fma")))
 #endif
+void int32ToFloat_avx2(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Avx2, kernels::Pcm32>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void floatToInt32_avx2(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Avx2, kernels::Pcm32>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void int16BEToFloat_avx2(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm16>;
+    kernels::pcmToFloatImpl<backend::Avx2, Format>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void int24BEToFloat_avx2(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm24>;
+    kernels::pcmToFloatImpl<backend::Avx2, Format>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void int32BEToFloat_avx2(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm32>;
+    kernels::pcmToFloatImpl<backend::Avx2, Format>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void floatToInt16BE_avx2(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm16>;
+    kernels::floatToPcmImpl<backend::Avx2, Format>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void floatToInt24BE_avx2(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm24>;
+    kernels::floatToPcmImpl<backend::Avx2, Format>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
+void floatToInt32BE_avx2(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm32>;
+    kernels::floatToPcmImpl<backend::Avx2, Format>(in, out, count);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx2,fma")))
+#endif
 void exp_avx2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Avx2>(a, out, count);

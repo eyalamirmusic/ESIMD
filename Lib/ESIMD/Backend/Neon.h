@@ -270,6 +270,11 @@ struct Neon
             return {vshrq_n_s32(v, N)};
         }
 
+        I32 swapBytes() const
+        {
+            return {vreinterpretq_s32_u8(vrev32q_u8(vreinterpretq_u8_s32(v)))};
+        }
+
         static I32 fromUnsigned(U32 a) { return {vreinterpretq_s32_u32(a.v)}; }
         U32 asUnsigned() const { return {vreinterpretq_u32_s32(v)}; }
 
@@ -381,6 +386,11 @@ struct Neon
             return {vreinterpretq_s32_u8(vqtbl1q_u8(vld1q_u8(p), vld1q_u8(order)))};
         }
 
+        static I32 load32(const std::uint8_t* p)
+        {
+            return I32::fromUnsigned(U32::load(p));
+        }
+
         static void store16(std::uint8_t* p, I32 a)
         {
             vst1_u8(p, vreinterpret_u8_s16(vshrn_n_s32(a.v, 16)));
@@ -391,6 +401,11 @@ struct Neon
             static constexpr std::uint8_t order[16] = {
                 1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 255, 255, 255, 255};
             vst1q_u8(p, vqtbl1q_u8(vreinterpretq_u8_s32(a.v), vld1q_u8(order)));
+        }
+
+        static void store32(std::uint8_t* p, I32 a)
+        {
+            U32::store(p, a.asUnsigned());
         }
     };
 
@@ -447,6 +462,12 @@ struct Neon
         F32 narrow() const { return {vcvt_high_f32_f64(vcvt_f32_f64(low), high)}; }
 
         F64 wholePart() const { return {vrndq_f64(low), vrndq_f64(high)}; }
+
+        I32 roundToInt() const
+        {
+            return {vmovn_high_s64(vmovn_s64(vcvtnq_s64_f64(low)),
+                                   vcvtnq_s64_f64(high))};
+        }
 
         float64x2_t low;
         float64x2_t high;

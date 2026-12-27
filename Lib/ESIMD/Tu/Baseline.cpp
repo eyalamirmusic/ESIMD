@@ -147,6 +147,52 @@ void floatToInt24_sse2(const float* in, std::uint8_t* out, int count)
     kernels::floatToPcmImpl<backend::Sse2, kernels::Pcm24>(in, out, count);
 }
 
+void int32ToFloat_sse2(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Sse2, kernels::Pcm32>(in, out, count);
+}
+
+void floatToInt32_sse2(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Sse2, kernels::Pcm32>(in, out, count);
+}
+
+void int16BEToFloat_sse2(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm16>;
+    kernels::pcmToFloatImpl<backend::Sse2, Format>(in, out, count);
+}
+
+void int24BEToFloat_sse2(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm24>;
+    kernels::pcmToFloatImpl<backend::Sse2, Format>(in, out, count);
+}
+
+void int32BEToFloat_sse2(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm32>;
+    kernels::pcmToFloatImpl<backend::Sse2, Format>(in, out, count);
+}
+
+void floatToInt16BE_sse2(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm16>;
+    kernels::floatToPcmImpl<backend::Sse2, Format>(in, out, count);
+}
+
+void floatToInt24BE_sse2(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm24>;
+    kernels::floatToPcmImpl<backend::Sse2, Format>(in, out, count);
+}
+
+void floatToInt32BE_sse2(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm32>;
+    kernels::floatToPcmImpl<backend::Sse2, Format>(in, out, count);
+}
+
 void exp_sse2(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Sse2>(a, out, count);
@@ -367,6 +413,52 @@ void floatToInt24_neon(const float* in, std::uint8_t* out, int count)
     kernels::floatToPcmImpl<backend::Neon, kernels::Pcm24>(in, out, count);
 }
 
+void int32ToFloat_neon(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Neon, kernels::Pcm32>(in, out, count);
+}
+
+void floatToInt32_neon(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Neon, kernels::Pcm32>(in, out, count);
+}
+
+void int16BEToFloat_neon(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm16>;
+    kernels::pcmToFloatImpl<backend::Neon, Format>(in, out, count);
+}
+
+void int24BEToFloat_neon(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm24>;
+    kernels::pcmToFloatImpl<backend::Neon, Format>(in, out, count);
+}
+
+void int32BEToFloat_neon(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm32>;
+    kernels::pcmToFloatImpl<backend::Neon, Format>(in, out, count);
+}
+
+void floatToInt16BE_neon(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm16>;
+    kernels::floatToPcmImpl<backend::Neon, Format>(in, out, count);
+}
+
+void floatToInt24BE_neon(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm24>;
+    kernels::floatToPcmImpl<backend::Neon, Format>(in, out, count);
+}
+
+void floatToInt32BE_neon(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm32>;
+    kernels::floatToPcmImpl<backend::Neon, Format>(in, out, count);
+}
+
 void exp_neon(const float* a, float* out, int count)
 {
     kernels::mapImpl<kernels::Exp, backend::Neon>(a, out, count);
@@ -585,6 +677,52 @@ void floatToInt16_wasm(const float* in, std::uint8_t* out, int count)
 void floatToInt24_wasm(const float* in, std::uint8_t* out, int count)
 {
     kernels::floatToPcmImpl<backend::Wasm, kernels::Pcm24>(in, out, count);
+}
+
+void int32ToFloat_wasm(const std::uint8_t* in, float* out, int count)
+{
+    kernels::pcmToFloatImpl<backend::Wasm, kernels::Pcm32>(in, out, count);
+}
+
+void floatToInt32_wasm(const float* in, std::uint8_t* out, int count)
+{
+    kernels::floatToPcmImpl<backend::Wasm, kernels::Pcm32>(in, out, count);
+}
+
+void int16BEToFloat_wasm(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm16>;
+    kernels::pcmToFloatImpl<backend::Wasm, Format>(in, out, count);
+}
+
+void int24BEToFloat_wasm(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm24>;
+    kernels::pcmToFloatImpl<backend::Wasm, Format>(in, out, count);
+}
+
+void int32BEToFloat_wasm(const std::uint8_t* in, float* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm32>;
+    kernels::pcmToFloatImpl<backend::Wasm, Format>(in, out, count);
+}
+
+void floatToInt16BE_wasm(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm16>;
+    kernels::floatToPcmImpl<backend::Wasm, Format>(in, out, count);
+}
+
+void floatToInt24BE_wasm(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm24>;
+    kernels::floatToPcmImpl<backend::Wasm, Format>(in, out, count);
+}
+
+void floatToInt32BE_wasm(const float* in, std::uint8_t* out, int count)
+{
+    using Format = kernels::BigEndian<kernels::Pcm32>;
+    kernels::floatToPcmImpl<backend::Wasm, Format>(in, out, count);
 }
 
 void exp_wasm(const float* a, float* out, int count)

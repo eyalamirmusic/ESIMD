@@ -270,6 +270,13 @@ struct Avx2
             return {_mm256_srai_epi32(v, N)};
         }
 
+        I32 swapBytes() const
+        {
+            const auto order =
+                _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+            return {_mm256_shuffle_epi8(v, _mm256_broadcastsi128_si256(order))};
+        }
+
         static I32 fromUnsigned(U32 a) { return {a.v}; }
         U32 asUnsigned() const { return {v}; }
 
@@ -362,6 +369,11 @@ struct Avx2
             return {_mm256_shuffle_epi8(bytes, _mm256_broadcastsi128_si256(order))};
         }
 
+        static I32 load32(const std::uint8_t* p)
+        {
+            return I32::fromUnsigned(U32::load(p));
+        }
+
         static void store16(std::uint8_t* p, I32 a)
         {
             U32::storeHalves(p, a.asUnsigned().shr<16>());
@@ -377,6 +389,11 @@ struct Avx2
                              _mm256_castsi256_si128(packed));
             _mm_storeu_si128(reinterpret_cast<__m128i*>(p + 12),
                              _mm256_extracti128_si256(packed, 1));
+        }
+
+        static void store32(std::uint8_t* p, I32 a)
+        {
+            U32::store(p, a.asUnsigned());
         }
     };
 
@@ -456,6 +473,14 @@ struct Avx2
             constexpr auto towardZero = _MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC;
             return {_mm256_round_pd(low, towardZero),
                     _mm256_round_pd(high, towardZero)};
+        }
+
+        I32 roundToInt() const
+        {
+            return {_mm256_inserti128_si256(
+                _mm256_castsi128_si256(_mm256_cvtpd_epi32(low)),
+                _mm256_cvtpd_epi32(high),
+                1)};
         }
 
         __m256d low;

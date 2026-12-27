@@ -69,6 +69,11 @@ any change to `toFullScale`, compare both functions with the definition in `ESIM
 over all 2^32 floats, as was done for this version on every backend but `Wasm`. It uses
 `clamp` too, after replacing NaN with 0, and neither bound is a zero.
 
+`floatToInt32` needs all 32 bits, so it computes the definition itself in `F64`
+(`toEveryBitOfFullScale`), at half the lanes. Do not use `toFullScale` for it. The
+big-endian functions are the little-endian kernels with `I32::swapBytes` after the load
+or before the store (`BigEndian`), so they need no definition of their own.
+
 `fastSin` and `fastCos` trade accuracy for speed, not determinism: every rule
 above holds for them. They reduce by pi instead of pi/2, so one polynomial does
 and the sign comes from the quotient's parity, and pi is split into three chunks

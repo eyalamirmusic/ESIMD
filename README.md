@@ -27,10 +27,11 @@ It has two halves:
   and do not drift, nothing past the last sample needed is read, and the result is
   bit-identical everywhere. Same dispatch as the red/blue swap.
 - **Audio sample formats** (`ESIMD/ESIMD.h`). `int16ToFloat`, `int24ToFloat`,
-  `floatToInt16` and `floatToInt24` convert between floats and packed little-endian
-  PCM bytes, as in a WAV file, at any alignment; `interleave` and `deinterleave` join
-  and split stereo. Bit-identical everywhere, with the same dispatch as the red/blue
-  swap (see below).
+  `int32ToFloat`, `floatToInt16`, `floatToInt24` and `floatToInt32` convert between
+  floats and packed little-endian PCM bytes, as in a WAV file, at any alignment, and
+  `int16BEToFloat`, `floatToInt16BE` and so on do the same for big-endian bytes, as in
+  an AIFF file; `interleave` and `deinterleave` join and split stereo. Bit-identical
+  everywhere, with the same dispatch as the red/blue swap (see below).
 - **Byte scanning** (`ESIMD/ESIMD.h`, `ESIMD/ByteClass.h`). `findFirst`,
   `findFirstNot` and `countOf` test sixteen or thirty-two bytes per step against
   a `ByteClass` — a set of bytes spelled the way a parser thinks about it:
@@ -216,12 +217,15 @@ esimd::deinterleave(stereo.data(), left.data(), right.data(), frames);
 
 esimd::interleave(left.data(), right.data(), stereo.data(), frames);
 esimd::floatToInt24(stereo.data(), bytes.data(), frames * 2);
+esimd::floatToInt24BE(stereo.data(), bytes.data(), frames * 2);  // for an AIFF file
 ```
 
-PCM to float is exact: the sample divided by 32768 or 8388608. Float to PCM gives the
-top 16 or 24 bits of a 32-bit sample, `nearbyint(2147483647.0 * x)`, so it rounds down
-rather than to nearest and adds no dither. Values outside [-1, 1] are limited to full
-scale, and a NaN becomes 0. An input must not overlap an output.
+PCM to float divides the sample by 32768, 8388608 or 2147483648. That is exact for 16
+and 24 bits, and gives the nearest float for 32. Float to PCM starts from a 32-bit
+sample, `nearbyint(2147483647.0 * x)`. `floatToInt32` stores all of it, and the 16 and
+24-bit functions its top bits, so they round down rather than to nearest and add no
+dither. Values outside [-1, 1] are limited to full scale, and a NaN becomes 0. An input
+must not overlap an output.
 
 ## Using it
 
