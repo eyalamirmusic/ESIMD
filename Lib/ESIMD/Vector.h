@@ -194,6 +194,7 @@ struct Mask
 
     Mask operator&(Mask o) const { return {wasm_v128_and(v, o.v)}; }
     Mask operator|(Mask o) const { return {wasm_v128_or(v, o.v)}; }
+    Mask operator^(Mask o) const { return {wasm_v128_xor(v, o.v)}; }
     Mask operator~() const { return {wasm_v128_not(v)}; }
     Mask andNot(Mask o) const { return {wasm_v128_andnot(v, o.v)}; }
 
@@ -207,6 +208,7 @@ struct Mask
 
     Mask operator&(Mask o) const { return {_mm512_kand(v, o.v)}; }
     Mask operator|(Mask o) const { return {_mm512_kor(v, o.v)}; }
+    Mask operator^(Mask o) const { return {_mm512_kxor(v, o.v)}; }
     Mask operator~() const { return {_mm512_knot(v)}; }
     Mask andNot(Mask o) const { return {_mm512_kandn(o.v, v)}; }
 
@@ -220,6 +222,7 @@ struct Mask
 
     Mask operator&(Mask o) const { return {_mm256_and_si256(v, o.v)}; }
     Mask operator|(Mask o) const { return {_mm256_or_si256(v, o.v)}; }
+    Mask operator^(Mask o) const { return {_mm256_xor_si256(v, o.v)}; }
     Mask operator~() const { return {_mm256_xor_si256(v, _mm256_set1_epi32(-1))}; }
     Mask andNot(Mask o) const { return {_mm256_andnot_si256(o.v, v)}; }
 
@@ -238,6 +241,7 @@ struct Mask
 
     Mask operator&(Mask o) const { return {_mm_and_si128(v, o.v)}; }
     Mask operator|(Mask o) const { return {_mm_or_si128(v, o.v)}; }
+    Mask operator^(Mask o) const { return {_mm_xor_si128(v, o.v)}; }
     Mask operator~() const { return {_mm_xor_si128(v, _mm_set1_epi32(-1))}; }
     Mask andNot(Mask o) const { return {_mm_andnot_si128(o.v, v)}; }
 
@@ -255,6 +259,7 @@ struct Mask
 
     Mask operator&(Mask o) const { return {vandq_u32(v, o.v)}; }
     Mask operator|(Mask o) const { return {vorrq_u32(v, o.v)}; }
+    Mask operator^(Mask o) const { return {veorq_u32(v, o.v)}; }
     Mask operator~() const { return {vmvnq_u32(v)}; }
     Mask andNot(Mask o) const { return {vbicq_u32(v, o.v)}; }
 
@@ -283,6 +288,12 @@ struct Mask
             *this, o, [](bool a, bool b) { return a || b; });
     }
 
+    Mask operator^(Mask o) const
+    {
+        return detail::mapLanes<Mask>(
+            *this, o, [](bool a, bool b) { return a != b; });
+    }
+
     Mask operator~() const
     {
         return detail::mapLanes<Mask>(*this, [](bool a) { return !a; });
@@ -304,6 +315,11 @@ struct Mask
 
     // `andNot` above is `*this & ~o`, and lane i is bit i of `bits`.
     bool none() const { return !any(); }
+
+    // Lane by lane, like the comparisons of the vectors: `(a == b).all()` asks
+    // whether two masks are the same.
+    Mask operator==(Mask o) const { return ~(*this ^ o); }
+    Mask operator!=(Mask o) const { return *this ^ o; }
 
     // The lanes below `count`: none of them for a count of zero or less, all of
     // them for one of `lanes` or more.
@@ -2429,6 +2445,11 @@ inline I32 select(Mask mask, I32 ifTrue, I32 ifFalse)
 inline U32 select(Mask mask, U32 ifTrue, U32 ifFalse)
 {
     return select(mask, ifTrue.asSigned(), ifFalse.asSigned()).asUnsigned();
+}
+
+inline Mask select(Mask mask, Mask ifTrue, Mask ifFalse)
+{
+    return (mask & ifTrue) | ifFalse.andNot(mask);
 }
 
 inline I32 F32::toSigned() const

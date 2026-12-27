@@ -227,9 +227,14 @@ MaskOperations makeMaskOperations() noexcept
     return {
         .both = binary<U32>([](U32 a, U32 b) { return isOdd(a) & isOdd(b); }),
         .either = binary<U32>([](U32 a, U32 b) { return isOdd(a) | isOdd(b); }),
+        .exactlyOne = binary<U32>([](U32 a, U32 b) { return isOdd(a) ^ isOdd(b); }),
+        .equal = binary<U32>([](U32 a, U32 b) { return isOdd(a) == isOdd(b); }),
+        .notEqual = binary<U32>([](U32 a, U32 b) { return isOdd(a) != isOdd(b); }),
         .inverse = unary<U32>([](U32 a) { return ~isOdd(a); }),
         .firstWithoutSecond =
             binary<U32>([](U32 a, U32 b) { return isOdd(a).andNot(isOdd(b)); }),
+        .selectWhereFirst = binary<U32>(
+            [](U32 a, U32 b) { return select(isOdd(a), isOdd(b), isOdd(a >> 1)); }),
         .summarize = &summarize,
         .firstLanes = &firstLanes,
     };

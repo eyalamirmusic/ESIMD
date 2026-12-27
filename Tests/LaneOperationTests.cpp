@@ -382,6 +382,23 @@ auto tMaskLogic = test("ESIMD/maskLogicMatchesScalar") = []
                              masks.firstWithoutSecond,
                              pairs,
                              [&](Lane a, Lane b) { return isOdd(a) && !isOdd(b); });
+        checkOperation<Lane>("exactlyOne",
+                             masks.exactlyOne,
+                             pairs,
+                             [&](Lane a, Lane b) { return isOdd(a) != isOdd(b); });
+        checkOperation<Lane>("equal",
+                             masks.equal,
+                             pairs,
+                             [&](Lane a, Lane b) { return isOdd(a) == isOdd(b); });
+        checkOperation<Lane>("notEqual",
+                             masks.notEqual,
+                             pairs,
+                             [&](Lane a, Lane b) { return isOdd(a) != isOdd(b); });
+        checkOperation<Lane>("select",
+                             masks.selectWhereFirst,
+                             pairs,
+                             [&](Lane a, Lane b)
+                             { return isOdd(a) ? isOdd(b) : isOdd(a >> 1); });
     }
 };
 

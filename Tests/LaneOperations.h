@@ -82,13 +82,18 @@ struct MaskSummary
     bool operator==(const MaskSummary&) const = default;
 };
 
-// The masks are set in the lanes where the input is odd.
+// The masks are set in the lanes where the input is odd. `selectWhereFirst` has the
+// first one choose between the second and where the first input's bit 1 is set.
 struct MaskOperations
 {
     LaneOperation both;
     LaneOperation either;
+    LaneOperation exactlyOne;
+    LaneOperation equal;
+    LaneOperation notEqual;
     LaneOperation inverse;
     LaneOperation firstWithoutSecond;
+    LaneOperation selectWhereFirst;
 
     MaskSummary (*summarize)(const std::uint32_t* in) noexcept;
     MaskSummary (*firstLanes)(int count) noexcept;

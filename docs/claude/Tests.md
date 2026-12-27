@@ -78,6 +78,12 @@ crashes (WebAssembly has no such pages, and checks only that nothing was written
 `Tests/LaneOperationKernels.cpp` exports one kernel per operation. AVX-512 and the scalar branch of `Vector.h` are
 covered only by a build made entirely for them (`-march=x86-64-v4` or
 `/arch:AVX512`, and WebAssembly with `ESIMD_WASM_SIMD=OFF`).
+`Tests/VectorMathTests.cpp` compares each function of `VectorMath.h` with the array
+function on every tier, bit for bit except for which NaN: a million floats spread over
+every bit pattern, a million random pairs for `pow` and `atan2`, and all edge values
+and their pairs. `Tests/VectorMathKernels.cpp` turns FP contraction on for itself
+under Clang (GCC's default is on), so the test fails if the guard in
+`Backend/Contraction.h` stops working.
 `Tests/Avx2SourceTests.cpp` calls a fused multiply-add in a file added with
 `esimd_target_avx2_sources` and checks that the result was fused. The same file
 exposes the internal `Avx2::floorToInt`, checked against `std::floor`. It has

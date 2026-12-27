@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Common.h"
+#include "Contraction.h"
 
 #if defined(__x86_64__) || defined(_M_X64)
 
@@ -269,7 +270,7 @@ struct Sse2
     {
         F32 operator+(F32 o) const { return {_mm_add_ps(v, o.v)}; }
         F32 operator-(F32 o) const { return {_mm_sub_ps(v, o.v)}; }
-        F32 operator*(F32 o) const { return {_mm_mul_ps(v, o.v)}; }
+        F32 operator*(F32 o) const { return {roundedAlone(_mm_mul_ps(v, o.v))}; }
         F32 operator/(F32 o) const { return {_mm_div_ps(v, o.v)}; }
 
         I32 lessThan(F32 o) const { return mask(_mm_cmplt_ps(v, o.v)); }
@@ -381,7 +382,8 @@ struct Sse2
 
         F64 operator*(F64 o) const
         {
-            return {_mm_mul_pd(low, o.low), _mm_mul_pd(high, o.high)};
+            return {roundedAlone(_mm_mul_pd(low, o.low)),
+                    roundedAlone(_mm_mul_pd(high, o.high))};
         }
 
         F64 operator/(F64 o) const
