@@ -254,6 +254,15 @@ struct Sse2
             return {_mm_srai_epi32(v, N)};
         }
 
+        I32 swapBytes() const
+        {
+            constexpr auto swapPairs = _MM_SHUFFLE(2, 3, 0, 1);
+            const auto halves =
+                _mm_or_si128(_mm_slli_epi16(v, 8), _mm_srli_epi16(v, 8));
+            return {_mm_shufflehi_epi16(_mm_shufflelo_epi16(halves, swapPairs),
+                                        swapPairs)};
+        }
+
         static I32 fromUnsigned(U32 a) { return {a.v}; }
         U32 asUnsigned() const { return {v}; }
 
@@ -329,6 +338,11 @@ struct Sse2
             return {_mm_or_si128(even, odd)};
         }
 
+        static I32 load32(const std::uint8_t* p)
+        {
+            return I32::fromUnsigned(U32::load(p));
+        }
+
         static void store16(std::uint8_t* p, I32 a)
         {
             const auto halves = _mm_srai_epi32(a.v, 16);
@@ -344,6 +358,11 @@ struct Sse2
             const auto high = _mm_slli_si128(_mm_srli_si128(pairs, 8), 6);
             _mm_storeu_si128(reinterpret_cast<__m128i*>(p),
                              _mm_or_si128(_mm_move_epi64(pairs), high));
+        }
+
+        static void store32(std::uint8_t* p, I32 a)
+        {
+            U32::store(p, a.asUnsigned());
         }
     };
 
@@ -407,6 +426,11 @@ struct Sse2
         {
             return {_mm_cvtepi32_pd(_mm_cvttpd_epi32(low)),
                     _mm_cvtepi32_pd(_mm_cvttpd_epi32(high))};
+        }
+
+        I32 roundToInt() const
+        {
+            return {_mm_unpacklo_epi64(_mm_cvtpd_epi32(low), _mm_cvtpd_epi32(high))};
         }
 
         __m128d low;

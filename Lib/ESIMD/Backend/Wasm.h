@@ -200,6 +200,12 @@ struct Wasm
             return {wasm_i32x4_shr(v, N)};
         }
 
+        I32 swapBytes() const
+        {
+            return {wasm_i8x16_shuffle(
+                v, v, 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12)};
+        }
+
         static I32 fromUnsigned(U32 a) { return {a.v}; }
         U32 asUnsigned() const { return {v}; }
 
@@ -292,6 +298,11 @@ struct Wasm
                                        11)};
         }
 
+        static I32 load32(const std::uint8_t* p)
+        {
+            return I32::fromUnsigned(U32::load(p));
+        }
+
         static void store16(std::uint8_t* p, I32 a)
         {
             const auto halves = wasm_i32x4_shr(a.v, 16);
@@ -320,6 +331,11 @@ struct Wasm
                                                16,
                                                16,
                                                16));
+        }
+
+        static void store32(std::uint8_t* p, I32 a)
+        {
+            U32::store(p, a.asUnsigned());
         }
     };
 
@@ -391,6 +407,15 @@ struct Wasm
         F64 wholePart() const
         {
             return {wasm_f64x2_trunc(low), wasm_f64x2_trunc(high)};
+        }
+
+        I32 roundToInt() const
+        {
+            return {wasm_i64x2_shuffle(
+                wasm_i32x4_trunc_sat_f64x2_zero(wasm_f64x2_nearest(low)),
+                wasm_i32x4_trunc_sat_f64x2_zero(wasm_f64x2_nearest(high)),
+                0,
+                2)};
         }
 
         v128_t low;

@@ -215,6 +215,14 @@ struct Scalar
             return {v >> N};
         }
 
+        // Each lane with its four bytes in the opposite order.
+        I32 swapBytes() const
+        {
+            const auto x = raw(v);
+            return {wrap((x << 24) | ((x << 8) & 0x00FF0000u)
+                         | ((x >> 8) & 0x0000FF00u) | (x >> 24))};
+        }
+
         // The same bits, read as the other signedness.
         static I32 fromUnsigned(U32 a) { return {wrap(a.v)}; }
         U32 asUnsigned() const { return {raw(v)}; }
@@ -313,8 +321,9 @@ struct Scalar
 
     // Packed little-endian PCM samples, one in the upper bits of each I32 lane. The
     // lower bits are zero after a load and ignored by a store. The 16-bit functions
-    // touch `lanes` * 2 bytes. The 24-bit ones touch `lanes` * 3 bytes and, on the
-    // SIMD backends, four more, which a load ignores and a store sets to zero.
+    // touch `lanes` * 2 bytes and the 32-bit ones `lanes` * 4. The 24-bit ones touch
+    // `lanes` * 3 bytes and, on the SIMD backends, four more, which a load ignores
+    // and a store sets to zero.
     struct Pcm
     {
         static I32 load16(const std::uint8_t* p)
@@ -328,6 +337,12 @@ struct Scalar
                 {word(p[0], 8) | word(p[1], 16) | word(p[2], 24)});
         }
 
+        static I32 load32(const std::uint8_t* p)
+        {
+            return I32::fromUnsigned(
+                {word(p[0], 0) | word(p[1], 8) | word(p[2], 16) | word(p[3], 24)});
+        }
+
         static void store16(std::uint8_t* p, I32 a)
         {
             p[0] = byte(a, 16);
@@ -339,6 +354,14 @@ struct Scalar
             p[0] = byte(a, 8);
             p[1] = byte(a, 16);
             p[2] = byte(a, 24);
+        }
+
+        static void store32(std::uint8_t* p, I32 a)
+        {
+            p[0] = byte(a, 0);
+            p[1] = byte(a, 8);
+            p[2] = byte(a, 16);
+            p[3] = byte(a, 24);
         }
 
         static std::uint32_t word(std::uint8_t x, int shift)
@@ -381,6 +404,15 @@ struct Scalar
         F64 wholePart() const
         {
             return {static_cast<double>(static_cast<std::int32_t>(v))};
+        }
+
+        // Round to nearest, ties to even. The result must fit an int32.
+        I32 roundToInt() const
+        {
+            constexpr auto wholeFrom = 4503599627370496.0;
+
+            const auto offset = v < 0.0 ? -wholeFrom : wholeFrom;
+            return {static_cast<std::int32_t>((v + offset) - offset)};
         }
 
         static F64 broadcast(double x) { return {x}; }

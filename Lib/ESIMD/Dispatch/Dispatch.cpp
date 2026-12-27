@@ -421,6 +421,14 @@ struct SampleFormatBackend
     void (*int24ToFloat)(const std::uint8_t*, float*, int);
     void (*floatToInt16)(const float*, std::uint8_t*, int);
     void (*floatToInt24)(const float*, std::uint8_t*, int);
+    void (*int32ToFloat)(const std::uint8_t*, float*, int);
+    void (*floatToInt32)(const float*, std::uint8_t*, int);
+    void (*int16BEToFloat)(const std::uint8_t*, float*, int);
+    void (*int24BEToFloat)(const std::uint8_t*, float*, int);
+    void (*int32BEToFloat)(const std::uint8_t*, float*, int);
+    void (*floatToInt16BE)(const float*, std::uint8_t*, int);
+    void (*floatToInt24BE)(const float*, std::uint8_t*, int);
+    void (*floatToInt32BE)(const float*, std::uint8_t*, int);
 };
 
 SampleFormatBackend pickSampleFormatBackend() noexcept
@@ -433,35 +441,75 @@ SampleFormatBackend pickSampleFormatBackend() noexcept
                 &backends::int16ToFloat_avx2,
                 &backends::int24ToFloat_avx2,
                 &backends::floatToInt16_avx2,
-                &backends::floatToInt24_avx2};
+                &backends::floatToInt24_avx2,
+                &backends::int32ToFloat_avx2,
+                &backends::floatToInt32_avx2,
+                &backends::int16BEToFloat_avx2,
+                &backends::int24BEToFloat_avx2,
+                &backends::int32BEToFloat_avx2,
+                &backends::floatToInt16BE_avx2,
+                &backends::floatToInt24BE_avx2,
+                &backends::floatToInt32BE_avx2};
 #endif
     return {&backends::deinterleave_sse2,
             &backends::interleave_sse2,
             &backends::int16ToFloat_sse2,
             &backends::int24ToFloat_sse2,
             &backends::floatToInt16_sse2,
-            &backends::floatToInt24_sse2};
+            &backends::floatToInt24_sse2,
+            &backends::int32ToFloat_sse2,
+            &backends::floatToInt32_sse2,
+            &backends::int16BEToFloat_sse2,
+            &backends::int24BEToFloat_sse2,
+            &backends::int32BEToFloat_sse2,
+            &backends::floatToInt16BE_sse2,
+            &backends::floatToInt24BE_sse2,
+            &backends::floatToInt32BE_sse2};
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return {&backends::deinterleave_neon,
             &backends::interleave_neon,
             &backends::int16ToFloat_neon,
             &backends::int24ToFloat_neon,
             &backends::floatToInt16_neon,
-            &backends::floatToInt24_neon};
+            &backends::floatToInt24_neon,
+            &backends::int32ToFloat_neon,
+            &backends::floatToInt32_neon,
+            &backends::int16BEToFloat_neon,
+            &backends::int24BEToFloat_neon,
+            &backends::int32BEToFloat_neon,
+            &backends::floatToInt16BE_neon,
+            &backends::floatToInt24BE_neon,
+            &backends::floatToInt32BE_neon};
 #elif defined(__wasm_simd128__)
     return {&backends::deinterleave_wasm,
             &backends::interleave_wasm,
             &backends::int16ToFloat_wasm,
             &backends::int24ToFloat_wasm,
             &backends::floatToInt16_wasm,
-            &backends::floatToInt24_wasm};
+            &backends::floatToInt24_wasm,
+            &backends::int32ToFloat_wasm,
+            &backends::floatToInt32_wasm,
+            &backends::int16BEToFloat_wasm,
+            &backends::int24BEToFloat_wasm,
+            &backends::int32BEToFloat_wasm,
+            &backends::floatToInt16BE_wasm,
+            &backends::floatToInt24BE_wasm,
+            &backends::floatToInt32BE_wasm};
 #else
     return {&backends::deinterleave_scalar,
             &backends::interleave_scalar,
             &backends::int16ToFloat_scalar,
             &backends::int24ToFloat_scalar,
             &backends::floatToInt16_scalar,
-            &backends::floatToInt24_scalar};
+            &backends::floatToInt24_scalar,
+            &backends::int32ToFloat_scalar,
+            &backends::floatToInt32_scalar,
+            &backends::int16BEToFloat_scalar,
+            &backends::int24BEToFloat_scalar,
+            &backends::int32BEToFloat_scalar,
+            &backends::floatToInt16BE_scalar,
+            &backends::floatToInt24BE_scalar,
+            &backends::floatToInt32BE_scalar};
 #endif
 }
 
@@ -748,6 +796,46 @@ void floatToInt16(const float* in, std::uint8_t* out, int count)
 void floatToInt24(const float* in, std::uint8_t* out, int count)
 {
     sampleFormatBackend().floatToInt24(in, out, count);
+}
+
+void int32ToFloat(const std::uint8_t* in, float* out, int count)
+{
+    sampleFormatBackend().int32ToFloat(in, out, count);
+}
+
+void floatToInt32(const float* in, std::uint8_t* out, int count)
+{
+    sampleFormatBackend().floatToInt32(in, out, count);
+}
+
+void int16BEToFloat(const std::uint8_t* in, float* out, int count)
+{
+    sampleFormatBackend().int16BEToFloat(in, out, count);
+}
+
+void int24BEToFloat(const std::uint8_t* in, float* out, int count)
+{
+    sampleFormatBackend().int24BEToFloat(in, out, count);
+}
+
+void int32BEToFloat(const std::uint8_t* in, float* out, int count)
+{
+    sampleFormatBackend().int32BEToFloat(in, out, count);
+}
+
+void floatToInt16BE(const float* in, std::uint8_t* out, int count)
+{
+    sampleFormatBackend().floatToInt16BE(in, out, count);
+}
+
+void floatToInt24BE(const float* in, std::uint8_t* out, int count)
+{
+    sampleFormatBackend().floatToInt24BE(in, out, count);
+}
+
+void floatToInt32BE(const float* in, std::uint8_t* out, int count)
+{
+    sampleFormatBackend().floatToInt32BE(in, out, count);
 }
 
 } // namespace esimd

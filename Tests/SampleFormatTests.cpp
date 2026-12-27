@@ -24,15 +24,50 @@ namespace
 using Bytes = std::vector<std::uint8_t>;
 using Floats = std::vector<float>;
 
+using FromPcmFn = void (*)(const std::uint8_t*, float*, int);
+using ToPcmFn = void (*)(const float*, std::uint8_t*, int);
+
 struct SampleFormatFns
 {
     void (*deinterleave)(const float*, float*, float*, int);
     void (*interleave)(const float*, const float*, float*, int);
-    void (*int16ToFloat)(const std::uint8_t*, float*, int);
-    void (*int24ToFloat)(const std::uint8_t*, float*, int);
-    void (*floatToInt16)(const float*, std::uint8_t*, int);
-    void (*floatToInt24)(const float*, std::uint8_t*, int);
+    FromPcmFn int16ToFloat;
+    FromPcmFn int24ToFloat;
+    ToPcmFn floatToInt16;
+    ToPcmFn floatToInt24;
+    FromPcmFn int32ToFloat;
+    ToPcmFn floatToInt32;
+    FromPcmFn int16BEToFloat;
+    FromPcmFn int24BEToFloat;
+    FromPcmFn int32BEToFloat;
+    ToPcmFn floatToInt16BE;
+    ToPcmFn floatToInt24BE;
+    ToPcmFn floatToInt32BE;
 };
+
+enum class ByteOrder
+{
+    Little,
+    Big
+};
+
+struct PcmFormat
+{
+    int bytesPerSample;
+    ByteOrder order;
+    FromPcmFn toFloat;
+    ToPcmFn fromFloat;
+};
+
+std::vector<PcmFormat> pcmFormats(const SampleFormatFns& fns)
+{
+    return {{2, ByteOrder::Little, fns.int16ToFloat, fns.floatToInt16},
+            {3, ByteOrder::Little, fns.int24ToFloat, fns.floatToInt24},
+            {4, ByteOrder::Little, fns.int32ToFloat, fns.floatToInt32},
+            {2, ByteOrder::Big, fns.int16BEToFloat, fns.floatToInt16BE},
+            {3, ByteOrder::Big, fns.int24BEToFloat, fns.floatToInt24BE},
+            {4, ByteOrder::Big, fns.int32BEToFloat, fns.floatToInt32BE}};
+}
 
 // Every backend the running CPU can execute, the dispatched functions last.
 std::vector<SampleFormatFns> sampleFormatBackends()
@@ -44,7 +79,15 @@ std::vector<SampleFormatFns> sampleFormatBackends()
                                                    &int16ToFloat_scalar,
                                                    &int24ToFloat_scalar,
                                                    &floatToInt16_scalar,
-                                                   &floatToInt24_scalar}};
+                                                   &floatToInt24_scalar,
+                                                   &int32ToFloat_scalar,
+                                                   &floatToInt32_scalar,
+                                                   &int16BEToFloat_scalar,
+                                                   &int24BEToFloat_scalar,
+                                                   &int32BEToFloat_scalar,
+                                                   &floatToInt16BE_scalar,
+                                                   &floatToInt24BE_scalar,
+                                                   &floatToInt32BE_scalar}};
 
 #if defined(__x86_64__) || defined(_M_X64)
     backends.push_back({&deinterleave_sse2,
@@ -52,7 +95,15 @@ std::vector<SampleFormatFns> sampleFormatBackends()
                         &int16ToFloat_sse2,
                         &int24ToFloat_sse2,
                         &floatToInt16_sse2,
-                        &floatToInt24_sse2});
+                        &floatToInt24_sse2,
+                        &int32ToFloat_sse2,
+                        &floatToInt32_sse2,
+                        &int16BEToFloat_sse2,
+                        &int24BEToFloat_sse2,
+                        &int32BEToFloat_sse2,
+                        &floatToInt16BE_sse2,
+                        &floatToInt24BE_sse2,
+                        &floatToInt32BE_sse2});
     if (esimd::tests::canTestAvx2())
     {
 #if defined(ESIMD_HAS_AVX2)
@@ -61,7 +112,15 @@ std::vector<SampleFormatFns> sampleFormatBackends()
                             &int16ToFloat_avx2,
                             &int24ToFloat_avx2,
                             &floatToInt16_avx2,
-                            &floatToInt24_avx2});
+                            &floatToInt24_avx2,
+                            &int32ToFloat_avx2,
+                            &floatToInt32_avx2,
+                            &int16BEToFloat_avx2,
+                            &int24BEToFloat_avx2,
+                            &int32BEToFloat_avx2,
+                            &floatToInt16BE_avx2,
+                            &floatToInt24BE_avx2,
+                            &floatToInt32BE_avx2});
 #endif
     }
 #elif defined(__aarch64__) || defined(_M_ARM64)
@@ -70,14 +129,30 @@ std::vector<SampleFormatFns> sampleFormatBackends()
                         &int16ToFloat_neon,
                         &int24ToFloat_neon,
                         &floatToInt16_neon,
-                        &floatToInt24_neon});
+                        &floatToInt24_neon,
+                        &int32ToFloat_neon,
+                        &floatToInt32_neon,
+                        &int16BEToFloat_neon,
+                        &int24BEToFloat_neon,
+                        &int32BEToFloat_neon,
+                        &floatToInt16BE_neon,
+                        &floatToInt24BE_neon,
+                        &floatToInt32BE_neon});
 #elif defined(__wasm_simd128__)
     backends.push_back({&deinterleave_wasm,
                         &interleave_wasm,
                         &int16ToFloat_wasm,
                         &int24ToFloat_wasm,
                         &floatToInt16_wasm,
-                        &floatToInt24_wasm});
+                        &floatToInt24_wasm,
+                        &int32ToFloat_wasm,
+                        &floatToInt32_wasm,
+                        &int16BEToFloat_wasm,
+                        &int24BEToFloat_wasm,
+                        &int32BEToFloat_wasm,
+                        &floatToInt16BE_wasm,
+                        &floatToInt24BE_wasm,
+                        &floatToInt32BE_wasm});
 #endif
 
     backends.push_back({&esimd::deinterleave,
@@ -85,7 +160,15 @@ std::vector<SampleFormatFns> sampleFormatBackends()
                         &esimd::int16ToFloat,
                         &esimd::int24ToFloat,
                         &esimd::floatToInt16,
-                        &esimd::floatToInt24});
+                        &esimd::floatToInt24,
+                        &esimd::int32ToFloat,
+                        &esimd::floatToInt32,
+                        &esimd::int16BEToFloat,
+                        &esimd::int24BEToFloat,
+                        &esimd::int32BEToFloat,
+                        &esimd::floatToInt16BE,
+                        &esimd::floatToInt24BE,
+                        &esimd::floatToInt32BE});
     return backends;
 }
 
@@ -122,7 +205,17 @@ void appendTopBytes(Bytes& out, std::int32_t sample, int byteCount)
         out.push_back(static_cast<std::uint8_t>(word >> (i * 8)));
 }
 
-Bytes toPcm(const Floats& floats, int bytesPerSample)
+// Little-endian samples to the format's byte order, or back.
+Bytes reordered(Bytes pcm, const PcmFormat& format)
+{
+    if (format.order == ByteOrder::Big)
+        for (auto sample = pcm.begin(); sample != pcm.end();
+             sample += format.bytesPerSample)
+            std::reverse(sample, sample + format.bytesPerSample);
+    return pcm;
+}
+
+Bytes toLittleEndianPcm(const Floats& floats, int bytesPerSample)
 {
     auto pcm = Bytes {};
     pcm.reserve(floats.size() * static_cast<std::size_t>(bytesPerSample));
@@ -131,23 +224,30 @@ Bytes toPcm(const Floats& floats, int bytesPerSample)
     return pcm;
 }
 
-float pcmValue(const std::uint8_t* p, int bytesPerSample)
+Bytes toPcm(const Floats& floats, const PcmFormat& format)
 {
-    auto value = std::int32_t {0};
-    for (int i = 0; i < bytesPerSample; ++i)
-        value += p[i] << (i * 8);
-
-    const auto range = 1 << (bytesPerSample * 8);
-    if (value >= range / 2)
-        value -= range;
-    return static_cast<float>(value) / static_cast<float>(range / 2);
+    return reordered(toLittleEndianPcm(floats, format.bytesPerSample), format);
 }
 
-Floats fromPcm(const Bytes& pcm, int bytesPerSample)
+float pcmValue(const std::uint8_t* p, int bytesPerSample)
 {
+    auto value = std::int64_t {0};
+    for (int i = 0; i < bytesPerSample; ++i)
+        value += static_cast<std::int64_t>(p[i]) << (i * 8);
+
+    const auto range = std::int64_t {1} << (bytesPerSample * 8);
+    if (value >= range / 2)
+        value -= range;
+    return static_cast<float>(static_cast<double>(value)
+                              / static_cast<double>(range / 2));
+}
+
+Floats fromPcm(const Bytes& pcm, const PcmFormat& format)
+{
+    const auto samples = reordered(pcm, format);
     auto floats = Floats {};
-    for (int i = 0; i < sizeOf(pcm); i += bytesPerSample)
-        floats.push_back(pcmValue(pcm.data() + i, bytesPerSample));
+    for (int i = 0; i < sizeOf(samples); i += format.bytesPerSample)
+        floats.push_back(pcmValue(samples.data() + i, format.bytesPerSample));
     return floats;
 }
 
@@ -221,7 +321,10 @@ const Floats& conversionInputs()
         for (int step = -32768; step <= 32768; ++step)
             addStep(floats, step * 65536.0);
         for (int step = -20'000; step <= 20'000; ++step)
+        {
             addStep(floats, step * 256.0);
+            addStep(floats, step);
+        }
         for (int step = -8'388'608; step <= 8'388'608; step += 401)
             addStep(floats, step * 256.0);
 
@@ -242,48 +345,92 @@ const Floats& conversionInputs()
     return inputs;
 }
 
-const Bytes& expectedInt16()
+Bytes expectedPcm(const PcmFormat& format)
 {
-    static const auto pcm = toPcm(conversionInputs(), 2);
-    return pcm;
+    static const auto int16 = toLittleEndianPcm(conversionInputs(), 2);
+    static const auto int24 = toLittleEndianPcm(conversionInputs(), 3);
+    static const auto int32 = toLittleEndianPcm(conversionInputs(), 4);
+
+    const auto& pcm = format.bytesPerSample == 2   ? int16
+                      : format.bytesPerSample == 3 ? int24
+                                                   : int32;
+    return reordered(pcm, format);
 }
 
-const Bytes& expectedInt24()
-{
-    static const auto pcm = toPcm(conversionInputs(), 3);
-    return pcm;
-}
-
-void checkFloatsConvert(const SampleFormatFns& fns)
+void checkFloatsConvert(const PcmFormat& format)
 {
     const auto& floats = conversionInputs();
+    const auto expected = expectedPcm(format);
 
-    auto int16 = Bytes(floats.size() * 2);
-    fns.floatToInt16(floats.data(), int16.data(), sizeOf(floats));
-    check(int16 == expectedInt16());
-
-    auto int24 = Bytes(floats.size() * 3);
-    fns.floatToInt24(floats.data(), int24.data(), sizeOf(floats));
-    check(int24 == expectedInt24());
+    auto pcm = Bytes(expected.size());
+    format.fromFloat(floats.data(), pcm.data(), sizeOf(floats));
+    check(pcm == expected);
 }
 
-void checkEveryInt16(const SampleFormatFns& fns)
+void checkRoundTrip(const PcmFormat& format, const Bytes& pcm)
+{
+    const auto expected = fromPcm(pcm, format);
+    auto floats = Floats(expected.size());
+    format.toFloat(pcm.data(), floats.data(), sizeOf(floats));
+    check(sameBits(floats.data(), expected.data(), sizeOf(floats)));
+
+    auto back = Bytes(pcm.size());
+    format.fromFloat(floats.data(), back.data(), sizeOf(floats));
+    check(back == toPcm(floats, format));
+}
+
+void checkEveryInt16(const PcmFormat& format)
 {
     auto pcm = Bytes {};
     for (int sample = 0; sample < 65536; ++sample)
         appendTopBytes(pcm, static_cast<std::int32_t>(sample * 65536u), 2);
 
-    const auto expected = fromPcm(pcm, 2);
-    auto floats = Floats(expected.size());
-    fns.int16ToFloat(pcm.data(), floats.data(), sizeOf(floats));
-    check(sameBits(floats.data(), expected.data(), sizeOf(floats)));
-
-    auto back = Bytes(pcm.size());
-    fns.floatToInt16(floats.data(), back.data(), sizeOf(floats));
-    check(back == toPcm(floats, 2));
+    checkRoundTrip(format, reordered(pcm, format));
 }
 
-void checkEveryInt24(const SampleFormatFns& fns)
+// Around every tie between two floats, for the first and last few floats of each
+// binade past 2^24, and random samples.
+const std::vector<std::int32_t>& int32Inputs()
+{
+    static const auto inputs = []
+    {
+        auto samples =
+            std::vector<std::int32_t> {std::numeric_limits<std::int32_t>::min(),
+                                       std::numeric_limits<std::int32_t>::min() + 1,
+                                       std::numeric_limits<std::int32_t>::max(),
+                                       -1,
+                                       0,
+                                       1};
+
+        for (int shift = 1; shift <= 7; ++shift)
+            for (int first: {1 << 23, (1 << 24) - 8})
+                for (int mantissa = first; mantissa < first + 8; ++mantissa)
+                    for (int offset = -1; offset <= 1; ++offset)
+                    {
+                        const auto sample =
+                            (mantissa << shift) + (1 << (shift - 1)) + offset;
+                        samples.push_back(sample);
+                        samples.push_back(-sample);
+                    }
+
+        auto state = std::uint32_t {0x2545F491u};
+        for (int i = 0; i < 1'000'000; ++i)
+            samples.push_back(static_cast<std::int32_t>(nextRandom(state)));
+        return samples;
+    }();
+    return inputs;
+}
+
+void checkInt32(const PcmFormat& format)
+{
+    auto pcm = Bytes {};
+    for (auto sample: int32Inputs())
+        appendTopBytes(pcm, sample, 4);
+
+    checkRoundTrip(format, reordered(pcm, format));
+}
+
+void checkEveryInt24(const PcmFormat& format)
 {
     constexpr auto blockSize = 65536;
     auto pcm = Bytes(blockSize * 3);
@@ -299,7 +446,8 @@ void checkEveryInt24(const SampleFormatFns& fns)
             pcm[i * 3 + 2] = static_cast<std::uint8_t>(block);
         }
 
-        fns.int24ToFloat(pcm.data(), floats.data(), blockSize);
+        const auto samples = reordered(pcm, format);
+        format.toFloat(samples.data(), floats.data(), blockSize);
 
         const auto first = (block < 128 ? block : block - 256) * blockSize;
         for (int i = 0; i < blockSize; ++i)
@@ -338,48 +486,44 @@ std::vector<T> withGuards(const std::vector<T>& values, std::size_t guard, T fil
     return guarded;
 }
 
-template <class Fn>
-void checkGuardedFromPcm(Fn fn, int bytesPerSample, int count, std::size_t offset)
+void checkGuardedFromPcm(const PcmFormat& format, int count, std::size_t offset)
 {
-    const auto pcm = someBytes(count * bytesPerSample, 77u + count);
+    const auto pcm = someBytes(count * format.bytesPerSample, 77u + count);
     const auto shifted = withGuards(pcm, offset, std::uint8_t {0x5A});
-    const auto expected = withGuards(fromPcm(pcm, bytesPerSample), 40, 77.f);
+    const auto expected = withGuards(fromPcm(pcm, format), 40, 77.f);
 
     auto out = Floats(expected.size(), 77.f);
-    fn(shifted.data() + offset, out.data() + 40, count);
+    format.toFloat(shifted.data() + offset, out.data() + 40, count);
     check(sameBits(out.data(), expected.data(), sizeOf(out)));
 
     auto exact = Floats(static_cast<std::size_t>(count));
-    fn(pcm.data(), exact.data(), count);
+    format.toFloat(pcm.data(), exact.data(), count);
     check(sameBits(exact.data(), expected.data() + 40, count));
 }
 
-template <class Fn>
-void checkGuardedToPcm(Fn fn, int bytesPerSample, int count, std::size_t offset)
+void checkGuardedToPcm(const PcmFormat& format, int count, std::size_t offset)
 {
     const auto floats = someFloats(count, 99u + count);
-    const auto pcm = toPcm(floats, bytesPerSample);
+    const auto pcm = toPcm(floats, format);
     const auto guard = 40 + offset;
     const auto expected = withGuards(pcm, guard, std::uint8_t {0x5A});
 
     auto out = Bytes(expected.size(), std::uint8_t {0x5A});
-    fn(floats.data(), out.data() + guard, count);
+    format.fromFloat(floats.data(), out.data() + guard, count);
     check(out == expected);
 
     auto exact = Bytes(pcm.size());
-    fn(floats.data(), exact.data(), count);
+    format.fromFloat(floats.data(), exact.data(), count);
     check(exact == pcm);
 }
 
-void checkEveryTail(const SampleFormatFns& fns)
+void checkEveryTail(const PcmFormat& format)
 {
     for (int count = 0; count <= 70; ++count)
         for (std::size_t offset = 0; offset < 4; ++offset)
         {
-            checkGuardedFromPcm(fns.int16ToFloat, 2, count, offset);
-            checkGuardedFromPcm(fns.int24ToFloat, 3, count, offset);
-            checkGuardedToPcm(fns.floatToInt16, 2, count, offset);
-            checkGuardedToPcm(fns.floatToInt24, 3, count, offset);
+            checkGuardedFromPcm(format, count, offset);
+            checkGuardedToPcm(format, count, offset);
         }
 }
 
@@ -424,10 +568,12 @@ void checkStaysInside(const SampleFormatFns& fns)
 
     const auto run = [&](int count, auto floatsAt, auto bytesAt)
     {
-        fns.int16ToFloat(bytesAt(a, count * 2), floatsAt(b, count), count);
-        fns.int24ToFloat(bytesAt(a, count * 3), floatsAt(b, count), count);
-        fns.floatToInt16(floatsAt(a, count), bytesAt(b, count * 2), count);
-        fns.floatToInt24(floatsAt(a, count), bytesAt(b, count * 3), count);
+        for (const auto& format: pcmFormats(fns))
+        {
+            const auto byteCount = count * format.bytesPerSample;
+            format.toFloat(bytesAt(a, byteCount), floatsAt(b, count), count);
+            format.fromFloat(floatsAt(a, count), bytesAt(b, byteCount), count);
+        }
         fns.deinterleave(
             floatsAt(a, count * 2), floatsAt(b, count), floatsAt(c, count), count);
         fns.interleave(
@@ -458,47 +604,53 @@ void checkStaysInside(const SampleFormatFns& fns)
                           [](float x) { return x == 0.f; }));
 }
 
-void checkIgnoresFlushToZero(const SampleFormatFns& fns)
+void checkIgnoresFlushToZero(const PcmFormat& format)
 {
     const auto& floats = conversionInputs();
-    const auto& expected16 = expectedInt16();
-    const auto& expected24 = expectedInt24();
+    const auto expected = expectedPcm(format);
 
-    auto int16 = Bytes(expected16.size());
-    auto int24 = Bytes(expected24.size());
+    auto pcm = Bytes(expected.size());
     {
         const auto mode = esimd::tests::FlushToZero {};
-        fns.floatToInt16(floats.data(), int16.data(), sizeOf(floats));
-        fns.floatToInt24(floats.data(), int24.data(), sizeOf(floats));
+        format.fromFloat(floats.data(), pcm.data(), sizeOf(floats));
     }
 
-    check(int16 == expected16);
-    check(int24 == expected24);
+    check(pcm == expected);
+}
+
+template <class Check>
+void onEveryPcmFormat(Check checkFormat)
+{
+    for (const auto& fns: sampleFormatBackends())
+        for (const auto& format: pcmFormats(fns))
+            checkFormat(format);
+}
+
+template <class Check>
+void onEveryPcmFormat(int bytesPerSample, Check checkFormat)
+{
+    onEveryPcmFormat(
+        [&](const PcmFormat& format)
+        {
+            if (format.bytesPerSample == bytesPerSample)
+                checkFormat(format);
+        });
 }
 
 auto tFloatsConvert = test("ESIMD/floatToPcmMatchesDoublePrecision") = []
-{
-    for (const auto& fns: sampleFormatBackends())
-        checkFloatsConvert(fns);
-};
+{ onEveryPcmFormat(checkFloatsConvert); };
 
 auto tEveryInt16 = test("ESIMD/everyInt16ConvertsExactly") = []
-{
-    for (const auto& fns: sampleFormatBackends())
-        checkEveryInt16(fns);
-};
+{ onEveryPcmFormat(2, checkEveryInt16); };
 
 auto tEveryInt24 = test("ESIMD/everyInt24ConvertsExactly") = []
-{
-    for (const auto& fns: sampleFormatBackends())
-        checkEveryInt24(fns);
-};
+{ onEveryPcmFormat(3, checkEveryInt24); };
 
-auto tPcmTails = test("ESIMD/pcmTailsMatchOracle") = []
-{
-    for (const auto& fns: sampleFormatBackends())
-        checkEveryTail(fns);
-};
+auto tInt32 = test("ESIMD/int32RoundsToNearestFloat") = []
+{ onEveryPcmFormat(4, checkInt32); };
+
+auto tPcmTails =
+    test("ESIMD/pcmTailsMatchOracle") = [] { onEveryPcmFormat(checkEveryTail); };
 
 auto tInterleave = test("ESIMD/interleaveMatchesOracle") = []
 {
@@ -514,10 +666,7 @@ auto tSampleFormatsStayInside = test("ESIMD/sampleFormatsStayInsideBuffers") = [
 };
 
 auto tPcmFlushToZero = test("ESIMD/floatToPcmIgnoresFlushToZero") = []
-{
-    for (const auto& fns: sampleFormatBackends())
-        checkIgnoresFlushToZero(fns);
-};
+{ onEveryPcmFormat(checkIgnoresFlushToZero); };
 
 auto tPcmKnownValues = test("ESIMD/pcmKnownValues") = []
 {
@@ -535,6 +684,32 @@ auto tPcmKnownValues = test("ESIMD/pcmKnownValues") = []
     check(int24 == Bytes {0xFF, 0xFF, 0x7F, 0x00, 0x00, 0x80, 0x00,
                           0x00, 0x40, 0xFF, 0xFF, 0x5F, 0xFF, 0xFF,
                           0xFF, 0,    0,    0,    0,    0,    0});
+
+    auto int32 = Bytes(inputs.size() * 4);
+    esimd::floatToInt32(inputs.data(), int32.data(), sizeOf(inputs));
+    check(int32 == Bytes {0xFF, 0xFF, 0xFF, 0x7F, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00,
+                          0x00, 0x40, 0xFF, 0xFF, 0xFF, 0x5F, 0xFF, 0xFF, 0xFF, 0xFF,
+                          1,    0,    0,    0,    0,    0,    0,    0});
+
+    auto int24BE = Bytes(inputs.size() * 3);
+    esimd::floatToInt24BE(inputs.data(), int24BE.data(), sizeOf(inputs));
+    check(int24BE == Bytes {0x7F, 0xFF, 0xFF, 0x80, 0x00, 0x00, 0x40,
+                            0x00, 0x00, 0x5F, 0xFF, 0xFF, 0xFF, 0xFF,
+                            0xFF, 0,    0,    0,    0,    0,    0});
+};
+
+auto tInt32KnownValues = test("ESIMD/int32KnownValues") = []
+{
+    // INT32_MIN, INT32_MAX, 2^24 + 1, 2^25 + 2, 2^25 + 6 and -(2^25 + 6)
+    const auto samples = Bytes {0x80, 0x00, 0x00, 0x00, 0x7F, 0xFF, 0xFF, 0xFF,
+                                0x01, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00, 0x02,
+                                0x02, 0x00, 0x00, 0x06, 0xFD, 0xFF, 0xFF, 0xFA};
+    const auto expected =
+        Floats {-1.f, 1.f, 0x1p-7f, 0x1p-6f, 0x1.000004p-6f, -0x1.000004p-6f};
+
+    auto floats = Floats(expected.size());
+    esimd::int32BEToFloat(samples.data(), floats.data(), sizeOf(floats));
+    check(sameBits(floats.data(), expected.data(), sizeOf(floats)));
 };
 } // namespace
 } // namespace SampleFormatTests

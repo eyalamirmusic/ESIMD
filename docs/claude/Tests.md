@@ -62,11 +62,12 @@ with the floats on either side. The same runs again with flush-to-zero on (not o
 WebAssembly or MSVC for ARM64, where the test cannot set it), and every tail length
 runs against guard values and unreadable pages.
 `Tests/SampleFormatTests.cpp` checks the PCM conversions and the stereo interleaving on
-every backend the CPU runs: every 16-bit and 24-bit sample to float, and six million
-floats to PCM against the double-precision definition, among them the floats around
-each 16-bit step and many 24-bit ones, with flush-to-zero on as well
-(`FlushToZero.h`). Counts up to 70 run at unaligned addresses, in exactly sized
-buffers, against guard values and beside unreadable pages.
+every backend the CPU runs, in both byte orders: every 16-bit and 24-bit sample to
+float, a million 32-bit ones with those around ties, and seven million floats to PCM
+against the double-precision definition, among them the floats around each 16-bit step
+and many 24-bit and 32-bit ones, with flush-to-zero on as well (`FlushToZero.h`).
+Counts up to 70 run at unaligned addresses, in exactly sized buffers, against guard
+values and beside unreadable pages.
 `Tests/LaneOperationTests.cpp` checks every operation of `I32`, `U32` and `Mask`,
 and `F32`'s division, comparisons and bit operations, on every tier against scalar
 C++, over all pairs of a list of edge values. Rounding, conversions, `fmin` and
