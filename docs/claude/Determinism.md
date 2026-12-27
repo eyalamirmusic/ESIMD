@@ -24,6 +24,17 @@ converts back from the sign bits (`movepi32_mask`). The test
 recorded on arm64, so a deliberate change to a math kernel must update those
 hashes.
 
+`VectorMath.h` compiles the same kernels at a consumer's flags, where GCC contracts by
+default, intrinsics included. The product of every backend's `F32` and `F64` therefore
+goes through `roundedAlone` (`Backend/Contraction.h`), an empty `asm` that hides it from
+the addition after it, and a new product there must too. The library defines
+`ESIMD_FP_CONTRACTION_OFF` for itself, next to the flags that make it true, so its own
+code has no `asm`. Defining it in a file that does contract gives wrong results: on
+GCC for arm64, about 2% of all floats for `tan` and 4% for `fastCos`. With the guard,
+each function was compared with the array one over all 2^32 floats, and `pow` and
+`atan2` over 2^32 pairs, on GCC and AppleClang for arm64, cl at SSE2 and AVX2, and clang-cl at AVX2
+and AVX-512. Repeat that after changing the guard.
+
 `F32::clamp` is the one lane operation built on min/max, and it is for image
 kernels only: what it gives for NaN, and the sign of a zero equal to a bound,
 differ between backends. `Nv12ToRgba` calls it on finite values and truncates the

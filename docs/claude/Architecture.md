@@ -10,7 +10,8 @@ now fetches it through CPM like any other dependency.
 Everything is in `namespace esimd`. The target is `ESIMD`, the include root is
 `Lib/`, and the public headers are `<ESIMD/ESIMD.h>` (the array-at-a-time
 kernels), `<ESIMD/Ops.h>` (buffer-level helpers over them),
-`<ESIMD/Vector.h>` (the register-level vector types), `<ESIMD/KernelTiers.h>`
+`<ESIMD/Vector.h>` (the register-level vector types), `<ESIMD/VectorMath.h>` (the
+math functions on one of its registers), `<ESIMD/KernelTiers.h>`
 (a consumer's kernels, compiled per tier and chosen at runtime) and
 `<ESIMD/Cpu.h>` (the runtime checks for AVX2 with FMA and for AVX-512).
 `<ESIMD/Backends.h>` is internal: the
@@ -49,6 +50,12 @@ Two halves with opposite compilation rules, and the distinction is the point:
   inactive lanes.
   They are not the backends' lane types below. An
   inline namespace per backend keeps two widths apart in one binary (`Tests/MixedWidth*`).
+  `VectorMath.h` is where the two halves meet: it runs `Kernels/Math.h` on an `F32`
+  at the consumer's settings, over the widest backend the file is compiled for. Where
+  that backend has fewer lanes than `F32` (AVX-512F without BW, DQ and VL, 32-bit x86,
+  scalar), it goes through memory in pieces. How the results survive the consumer's
+  FP contraction is in `docs/claude/Determinism.md`. The functions are `static`: an
+  external inline one would be shared by files whose contraction differs.
   `KernelTiers.h` adds the runtime choice for a consumer's kernel: the source is
   compiled per tier by `esimd_target_kernel_sources`, each compile exports a struct
   of function pointers, and `widestKernel` picks by `hasAvx2Fma`. The lookups store

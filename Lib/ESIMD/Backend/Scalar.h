@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Bits.h"
+#include "Contraction.h"
 
 #include <limits>
 
@@ -244,7 +245,7 @@ struct Scalar
     {
         F32 operator+(F32 o) const { return {v + o.v}; }
         F32 operator-(F32 o) const { return {v - o.v}; }
-        F32 operator*(F32 o) const { return {v * o.v}; }
+        F32 operator*(F32 o) const { return {roundedAlone(v * o.v)}; }
         F32 operator/(F32 o) const { return {v / o.v}; }
 
         I32 lessThan(F32 o) const { return mask(v < o.v); }
@@ -372,7 +373,7 @@ struct Scalar
     {
         F64 operator+(F64 o) const { return {v + o.v}; }
         F64 operator-(F64 o) const { return {v - o.v}; }
-        F64 operator*(F64 o) const { return {v * o.v}; }
+        F64 operator*(F64 o) const { return {roundedAlone(v * o.v)}; }
         F64 operator/(F64 o) const { return {v / o.v}; }
 
         // Round toward zero. The value must fit an int32 and not be -0: what the

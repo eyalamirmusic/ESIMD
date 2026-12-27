@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Common.h"
+#include "Contraction.h"
 
 #if defined(__x86_64__) || defined(_M_X64)
 
@@ -9,7 +10,8 @@
 // AVX2 backend (256-bit). In the library, only ever compiled inside Tu/Avx2.cpp,
 // which carries the -mavx2/-mfma (or /arch:AVX2) flag and is reached only through
 // the runtime dispatcher when the CPU supports AVX2 + FMA. Tests/Avx2Source.cpp
-// includes it too, under the same flags and the same check.
+// includes it too, under the same flags and the same check, and VectorMath.h does in
+// any file compiled for AVX2, with or without FMA.
 namespace esimd::backend
 {
 
@@ -289,7 +291,7 @@ struct Avx2
     {
         F32 operator+(F32 o) const { return {_mm256_add_ps(v, o.v)}; }
         F32 operator-(F32 o) const { return {_mm256_sub_ps(v, o.v)}; }
-        F32 operator*(F32 o) const { return {_mm256_mul_ps(v, o.v)}; }
+        F32 operator*(F32 o) const { return {roundedAlone(_mm256_mul_ps(v, o.v))}; }
         F32 operator/(F32 o) const { return {_mm256_div_ps(v, o.v)}; }
 
         I32 lessThan(F32 o) const { return compare<_CMP_LT_OQ>(o); }
@@ -421,7 +423,8 @@ struct Avx2
 
         F64 operator*(F64 o) const
         {
-            return {_mm256_mul_pd(low, o.low), _mm256_mul_pd(high, o.high)};
+            return {roundedAlone(_mm256_mul_pd(low, o.low)),
+                    roundedAlone(_mm256_mul_pd(high, o.high))};
         }
 
         F64 operator/(F64 o) const

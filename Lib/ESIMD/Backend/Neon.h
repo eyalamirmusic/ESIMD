@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Common.h"
+#include "Contraction.h"
 
 #if defined(__aarch64__) || defined(_M_ARM64)
 
@@ -287,7 +288,7 @@ struct Neon
     {
         F32 operator+(F32 o) const { return {vaddq_f32(v, o.v)}; }
         F32 operator-(F32 o) const { return {vsubq_f32(v, o.v)}; }
-        F32 operator*(F32 o) const { return {vmulq_f32(v, o.v)}; }
+        F32 operator*(F32 o) const { return {roundedAlone(vmulq_f32(v, o.v))}; }
         F32 operator/(F32 o) const { return {vdivq_f32(v, o.v)}; }
 
         I32 lessThan(F32 o) const { return mask(vcltq_f32(v, o.v)); }
@@ -427,7 +428,8 @@ struct Neon
 
         F64 operator*(F64 o) const
         {
-            return {vmulq_f64(low, o.low), vmulq_f64(high, o.high)};
+            return {roundedAlone(vmulq_f64(low, o.low)),
+                    roundedAlone(vmulq_f64(high, o.high))};
         }
 
         F64 operator/(F64 o) const

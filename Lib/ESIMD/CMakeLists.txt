@@ -57,6 +57,9 @@ set_target_properties(ESIMD PROPERTIES
 # with the scalar oracle (no fast-math, no FMA contraction), leaves debug info
 # intact, and handles the cl / clang-cl / GCC driver differences.
 esimd_force_optimization(ESIMD)
+# Private, so that the kernels a consumer compiles through VectorMath.h, at flags of
+# its own, keep the guard of Backend/Contraction.h.
+target_compile_definitions(ESIMD PRIVATE ESIMD_FP_CONTRACTION_OFF=1)
 
 if (ESIMD_UNITY_BUILD)
     set_target_properties(ESIMD PROPERTIES UNITY_BUILD ON)

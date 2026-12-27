@@ -1,15 +1,17 @@
 #pragma once
 
 #include "../Common.h"
+#include "Contraction.h"
 
 #if defined(__x86_64__) || defined(_M_X64)
 
 #include <immintrin.h>
 
-// AVX-512 backend (512-bit, F + BW + DQ + VL). Only ever compiled inside
-// Tu/Avx512.cpp, which carries the -mavx512* (or /arch:AVX512) flags and is
-// reached only through the runtime dispatcher when the CPU supports them. It
-// holds the lane types of the math and half-float kernels alone.
+// AVX-512 backend (512-bit, F + BW + DQ + VL). In the library, only ever compiled
+// inside Tu/Avx512.cpp, which carries the -mavx512* (or /arch:AVX512) flags and is
+// reached only through the runtime dispatcher when the CPU supports them. VectorMath.h
+// includes it in any file compiled for all four. It holds the lane types of the math
+// and half-float kernels alone.
 namespace esimd::backend
 {
 
@@ -56,7 +58,7 @@ struct Avx512
     {
         F32 operator+(F32 o) const { return {_mm512_add_ps(v, o.v)}; }
         F32 operator-(F32 o) const { return {_mm512_sub_ps(v, o.v)}; }
-        F32 operator*(F32 o) const { return {_mm512_mul_ps(v, o.v)}; }
+        F32 operator*(F32 o) const { return {roundedAlone(_mm512_mul_ps(v, o.v))}; }
         F32 operator/(F32 o) const { return {_mm512_div_ps(v, o.v)}; }
 
         I32 lessThan(F32 o) const { return compare<_CMP_LT_OQ>(o); }
@@ -152,7 +154,8 @@ struct Avx512
 
         F64 operator*(F64 o) const
         {
-            return {_mm512_mul_pd(low, o.low), _mm512_mul_pd(high, o.high)};
+            return {roundedAlone(_mm512_mul_pd(low, o.low)),
+                    roundedAlone(_mm512_mul_pd(high, o.high))};
         }
 
         F64 operator/(F64 o) const

@@ -80,6 +80,18 @@ It has two halves:
   const auto pixel = esimd::gather(pixels, y * esimd::U32::broadcast(imageWidth)
                                                + index % width);
   ```
+- **Math functions on one register** (`ESIMD/VectorMath.h`). `exp`, `exp2`, `log`,
+  `log2`, `log10`, `pow`, `tan`, `atan`, `atan2`, `tanh`, `fastSin` and `fastCos` on
+  an `esimd::F32`, with the results of the array functions bit for bit (which NaN
+  comes back aside), for a kernel that needs one in the middle of its own arithmetic:
+
+  ```cpp
+  const auto shaped = esimd::tanh(x * drive) * level;
+  ```
+
+  They hold that promise with FMA contraction on, but not under `-ffast-math`,
+  `/fp:fast` or `/fp:contract`. Call them from code with internal linkage, such as a
+  kernel in an unnamed namespace.
 
 `ESIMD/Ops.h` adds buffer-level conveniences over the array primitives for
 anything with `data()` and `size()` — `std::vector`, `std::span`, a fixed array —
@@ -429,6 +441,7 @@ Lib/ESIMD/
   YuvToRgb.h    The matrix and range the NV12 conversion takes
   Ops.h         Buffer-level helpers over it
   Vector.h      The register-level vector types (F32, F64, I32, U32, Mask)
+  VectorMath.h  The math functions on one F32
   KernelTiers.h Your own kernels, per instruction set and chosen at runtime
   Cpu.h         The runtime checks for AVX2 with FMA and for AVX-512
   Backends.h    Per-backend entry points (internal; the tests and bench use it)
