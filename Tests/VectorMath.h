@@ -12,6 +12,11 @@ struct VectorMath
                                   const float* b,
                                   float* out,
                                   int count) noexcept;
+    using TripleFunction = void (*)(const float* a,
+                                    const float* b,
+                                    const float* c,
+                                    float* out,
+                                    int count) noexcept;
 
     Function exp;
     Function exp2;
@@ -25,6 +30,9 @@ struct VectorMath
     Function fastCos;
     PairFunction pow;
     PairFunction atan2;
+    Function roundHalfAway;
+    PairFunction roundProductHalfAway;
+    TripleFunction fusedMultiplyAdd;
 };
 
 } // namespace esimd::tests

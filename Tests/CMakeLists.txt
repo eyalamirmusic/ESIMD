@@ -4,20 +4,31 @@ find_package(EADataStructures REQUIRED)
 nano_add_executable(ESIMDTests
         SOURCES
         ESIMDTests.cpp
+        AtomicsTests.cpp
         Avx2SourceTests.cpp
         ConversionTests.cpp
         GuardedFloats.cpp
         HalfFloatTests.cpp
         IsaTiers.cpp
+        KernelExportTests.cpp
+        KernelRegistration.cpp
         LaneOperationTests.cpp
+        LoopTests.cpp
         MixedWidthTests.cpp
         SampleFormatTests.cpp
         VectorMathTests.cpp
         TARGETS ESIMD ea_data_structures)
 
+find_package(Threads REQUIRED)
+target_link_libraries(ESIMDTests PRIVATE Threads::Threads)
+
 esimd_target_kernel_sources(ESIMDTests
+        AtomicKernels.cpp
+        ExportedKernels.cpp
         LaneOperationKernels.cpp
+        LoopKernels.cpp
         MixedWidthKernels.cpp
+        RegisteredKernels.cpp
         VectorMathKernels.cpp)
 
 esimd_target_avx2_sources(ESIMDTests Avx2Source.cpp)

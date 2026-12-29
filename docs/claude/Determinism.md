@@ -35,6 +35,10 @@ each function was compared with the array one over all 2^32 floats, and `pow` an
 `atan2` over 2^32 pairs, on GCC and AppleClang for arm64, cl at SSE2 and AVX2, and clang-cl at AVX2
 and AVX-512. Repeat that after changing the guard.
 
+`fusedMultiplyAdd` in `VectorMath.h` may use an FMA instruction because it is defined as
+the fused result, and calls `fmaf` where `F32::fma` is a product and a sum. Do not use
+it in a math kernel.
+
 `F32::clamp` is the one lane operation built on min/max, and it is for image
 kernels only: what it gives for NaN, and the sign of a zero equal to a bound,
 differ between backends. `Nv12ToRgba` calls it on finite values and truncates the

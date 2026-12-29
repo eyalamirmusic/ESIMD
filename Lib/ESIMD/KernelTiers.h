@@ -13,7 +13,7 @@
 //     }
 //
 // Everything else asks for it with baselineKernel, widestKernel or
-// runnableKernels.
+// runnableKernels, or with exportKernels, which stores nothing.
 
 // esimd_target_kernel_sources defines ESIMD_COMPILING_AVX2_TIER in the files it
 // generates. __AVX2__ cannot stand in for it: a build made entirely for AVX2 still
@@ -63,9 +63,10 @@ struct KernelFor
 inline namespace ESIMD_THIS_TIER_NAMESPACE
 {
 
-// The lookups below export each kernel on first use and return the stored one from
-// then on. None allocates or throws, so the first call may come from a realtime
-// thread; it waits only if another thread is making the same first call.
+// The lookups below, exportKernels aside, export each kernel on first use and return
+// the stored one from then on. None allocates or throws, so the first call may come
+// from a realtime thread; it waits only if another thread is making the same first
+// call.
 
 // Stored apart from the range, so that asking for it runs no AVX2 exportKernel and
 // an AVX2 exportKernel may itself ask for it.
@@ -95,10 +96,22 @@ public:
 #endif
     }
 
+    explicit RunnableKernels(const Kernel& baselineToHold) noexcept
+    {
+        add(baselineToHold);
+    }
+
+    RunnableKernels(const Kernel& baselineToHold, const Kernel& avx2) noexcept
+    {
+        add(baselineToHold);
+        add(avx2);
+    }
+
     const Kernel* begin() const noexcept { return kernels; }
     const Kernel* end() const noexcept { return kernels + count; }
     int size() const noexcept { return count; }
 
+    const Kernel& baseline() const noexcept { return kernels[0]; }
     const Kernel& widest() const noexcept { return kernels[count - 1]; }
 
 private:
@@ -122,6 +135,28 @@ const Kernel& widestKernel() noexcept
 {
     return runnableKernels<Kernel>().widest();
 }
+
+namespace
+{
+
+// The same kernels as runnableKernels, exported by every call and stored nowhere, so
+// that none outlives the shared library holding its functions. Unnamed because the
+// images of one process can share an external inline function as they can the statics
+// above, and would then get each other's kernels.
+template <typename Kernel>
+RunnableKernels<Kernel> exportKernels() noexcept
+{
+    const auto baseline = exportKernel(KernelFor<Kernel, BaselineTier> {});
+
+#if defined(ESIMD_HAS_AVX2_KERNELS)
+    if (cpu::hasAvx2Fma())
+        return {baseline, exportKernel(KernelFor<Kernel, Avx2Tier> {})};
+#endif
+
+    return RunnableKernels<Kernel> {baseline};
+}
+
+} // namespace
 
 } // namespace ESIMD_THIS_TIER_NAMESPACE
 

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <math.h>
 #include <random>
 #include <string>
 #include <vector>
@@ -190,9 +191,9 @@ void checkSameResults(const std::string& name,
 
 void checkFunction(const std::string& name,
                    VectorMath::Function VectorMath::* member,
-                   ArrayFunction arrayFunction)
+                   ArrayFunction arrayFunction,
+                   const Floats& in = sweep())
 {
-    const auto& in = sweep();
     const auto count = static_cast<int>(in.size());
     auto expected = Floats(in.size());
     arrayFunction(in.data(), expected.data(), count);
@@ -228,6 +229,142 @@ void checkPairFunction(const std::string& name,
     }
 }
 
+void roundArray(const float* in, float* out, int count)
+{
+    for (auto i = 0; i < count; ++i)
+        out[i] = ::roundf(in[i]);
+}
+
+void roundProductArray(const float* a, const float* b, float* out, int count)
+{
+    for (auto i = 0; i < count; ++i)
+        out[i] = ::roundf(a[i] * b[i]);
+}
+
+void addToEveryLane(Floats& values, float x)
+{
+    values.insert(values.end(), widestVector, x);
+}
+
+// Halves and the floats on either side of them, around every power of two that has
+// them and a little beyond, where a float is a whole number already.
+Floats valuesAroundHalves()
+{
+    auto result = Floats {};
+    const auto addWithNeighbours = [&](float half)
+    {
+        const auto infinity = std::numeric_limits<float>::infinity();
+        for (const auto x:
+             {std::nextafter(half, 0.f), half, std::nextafter(half, infinity)})
+        {
+            addToEveryLane(result, x);
+            addToEveryLane(result, -x);
+        }
+    };
+
+    for (auto whole = 0; whole < 300; ++whole)
+        addWithNeighbours(static_cast<float>(whole) + 0.5f);
+
+    for (auto power = 0x1p8f; power <= 0x1p25f; power *= 2.f)
+        for (const auto offset: {-1.5f, -0.5f, 0.f, 0.5f, 1.5f})
+            addWithNeighbours(power + offset);
+
+    for (const auto x: edgeValues())
+        addToEveryLane(result, x);
+
+    return result;
+}
+
+struct FloatTriples
+{
+    std::size_t size() const { return products.first.size(); }
+
+    void add(float a, float b, float c)
+    {
+        products.add(a, b);
+        addends.push_back(c);
+    }
+
+    void addInEveryLane(float a, float b, float c)
+    {
+        for (std::size_t lane = 0; lane < widestVector; ++lane)
+            add(a, b, c);
+    }
+
+    void padToWholeVectors()
+    {
+        while (size() % widestVector != 0)
+            add(1.f, 1.f, 1.f);
+    }
+
+    FloatPairs products;
+    Floats addends;
+};
+
+// 0x1.001p+0 squared is halfway between two floats, so the smallest addend decides
+// how it rounds.
+Floats fusedEdgeValues()
+{
+    using Limits = std::numeric_limits<float>;
+    auto result = Floats {};
+    for (const auto x: {0.f,
+                        Limits::denorm_min(),
+                        0x1.fffffcp-127f,
+                        Limits::min(),
+                        0x1p-100f,
+                        0x1p-24f,
+                        0.5f,
+                        1.f,
+                        0x1.000002p+0f,
+                        0x1.001p+0f,
+                        2.f,
+                        0x1.fffffep+63f,
+                        0x1p64f,
+                        Limits::max(),
+                        Limits::infinity(),
+                        Limits::quiet_NaN()})
+    {
+        result.push_back(x);
+        result.push_back(-x);
+    }
+    return result;
+}
+
+// Every triple of the edge values, random bit patterns, and sums that nearly cancel,
+// whose result is the rounding error of the product.
+FloatTriples tripleSweep()
+{
+    constexpr auto randomTriples = 500'000;
+    auto result = FloatTriples {};
+    const auto edges = fusedEdgeValues();
+    for (const auto a: edges)
+        for (const auto b: edges)
+            for (const auto c: edges)
+                result.addInEveryLane(a, b, c);
+
+    auto random = std::mt19937 {20260413u};
+    const auto anyFloat = [&]
+    { return std::bit_cast<float>(static_cast<std::uint32_t>(random())); };
+    const auto signedUnit = [&]
+    { return static_cast<float>(random()) * 0x1p-31f - 1.f; };
+
+    for (auto i = 0; i < randomTriples; ++i)
+    {
+        const auto a = anyFloat();
+        const auto b = anyFloat();
+        result.add(a, b, anyFloat());
+
+        const auto x = signedUnit();
+        const auto y = signedUnit();
+        const auto product = x * y;
+        result.add(x, y, -product);
+        result.add(x, y, product * signedUnit());
+    }
+
+    result.padToWholeVectors();
+    return result;
+}
+
 } // namespace
 
 auto tVectorMathMatchesArrays = test("ESIMD/vectorMathMatchesArrayFunctions") = []
@@ -249,4 +386,44 @@ auto tVectorMathPairsMatchArrays =
 {
     checkPairFunction("pow", &VectorMath::pow, &esimd::pow);
     checkPairFunction("atan2", &VectorMath::atan2, &esimd::atan2);
+};
+
+auto tRoundHalfAway = test("ESIMD/roundHalfAwayMatchesRoundf") = []
+{
+    const auto name = std::string {"roundHalfAway"};
+    checkFunction(name, &VectorMath::roundHalfAway, &roundArray);
+    checkFunction(
+        name, &VectorMath::roundHalfAway, &roundArray, valuesAroundHalves());
+    checkPairFunction("roundHalfAway of the product",
+                      &VectorMath::roundProductHalfAway,
+                      &roundProductArray);
+};
+
+auto tFusedMultiplyAdd = test("ESIMD/fusedMultiplyAddMatchesFmaf") = []
+{
+    const auto in = tripleSweep();
+    const auto& a = in.products.first;
+    const auto& b = in.products.second;
+    const auto& c = in.addends;
+
+    auto expected = Floats(in.size());
+    for (std::size_t i = 0; i < in.size(); ++i)
+        expected[i] = ::fmaf(a[i], b[i], c[i]);
+
+    const auto inputsText = [&](std::size_t i)
+    {
+        return hexadecimal(a[i]) + ", " + hexadecimal(b[i]) + " and "
+               + hexadecimal(c[i]);
+    };
+
+    for (const auto& kernels: esimd::runnableKernels<VectorMath>())
+    {
+        auto results = Floats(in.size());
+        kernels.fusedMultiplyAdd(a.data(),
+                                 b.data(),
+                                 c.data(),
+                                 results.data(),
+                                 static_cast<int>(in.size()));
+        checkSameResults("fusedMultiplyAdd", results, expected, inputsText);
+    }
 };

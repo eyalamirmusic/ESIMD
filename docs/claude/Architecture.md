@@ -11,8 +11,10 @@ Everything is in `namespace esimd`. The target is `ESIMD`, the include root is
 `Lib/`, and the public headers are `<ESIMD/ESIMD.h>` (the array-at-a-time
 kernels), `<ESIMD/Ops.h>` (buffer-level helpers over them),
 `<ESIMD/Vector.h>` (the register-level vector types), `<ESIMD/VectorMath.h>` (the
-math functions on one of its registers), `<ESIMD/KernelTiers.h>`
-(a consumer's kernels, compiled per tier and chosen at runtime) and
+math functions on one of its registers), `<ESIMD/Loops.h>` (loops over a range, one
+register or block at a time), `<ESIMD/KernelTiers.h>`
+(a consumer's kernels, compiled per tier and chosen at runtime),
+`<ESIMD/Atomics.h>` (relaxed atomics for such kernels) and
 `<ESIMD/Cpu.h>` (the runtime checks for AVX2 with FMA and for AVX-512).
 `<ESIMD/Backends.h>` is internal: the
 per-backend entry points the dispatcher, the tests and the benchmark call
@@ -56,10 +58,20 @@ Two halves with opposite compilation rules, and the distinction is the point:
   scalar), it goes through memory in pieces. How the results survive the consumer's
   FP contraction is in `docs/claude/Determinism.md`. The functions are `static`: an
   external inline one would be shared by files whose contraction differs.
+  `Loops.h` holds the loops around a kernel, `static` too, and hides what each compiler
+  needs. Measured on eacp's kernels: GCC without `[[gnu::flatten]]` leaves the bodies
+  out of line (2.5 times slower), Clang without the hand-written four-register unroll
+  loses 39-50% on one kernel, and MSVC with it loses 21-27%. So the unroll is for
+  Clang only, clang-cl included. `begin <= end` is a requirement rather than a check,
+  because the check made Apple Clang's code 1.2 to 1.5 times slower on one kernel.
+  Measure again before changing any of these.
   `KernelTiers.h` adds the runtime choice for a consumer's kernel: the source is
   compiled per tier by `esimd_target_kernel_sources`, each compile exports a struct
   of function pointers, and `widestKernel` picks by `hasAvx2Fma`. The lookups store
-  each kernel on first use in function-local statics. The tiers are the baseline and
+  each kernel on first use in function-local statics, except `exportKernels`, which
+  stores nothing and has internal linkage, so that a plugin never gets the kernels of
+  another image. `exportKernel` itself is external: images that export the same kernel
+  type should hide their symbols. The tiers are the baseline and
   AVX2 only, and a later one must be opt-in (`docs/claude/CMakeRules.md`).
 
 ## The array half, bottom up
