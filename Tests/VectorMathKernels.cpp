@@ -32,6 +32,15 @@ void mapVectorPairs(const float* a, const float* b, float* out, int count) noexc
 }
 
 template <typename Fn>
+void mapVectorTriples(
+    const float* a, const float* b, const float* c, float* out, int count) noexcept
+{
+    for (auto i = 0; i < count; i += F32::lanes)
+        F32::store(out + i,
+                   Fn {}(F32::load(a + i), F32::load(b + i), F32::load(c + i)));
+}
+
+template <typename Fn>
 VectorMath::Function unary(Fn) noexcept
 {
     return &mapVectors<Fn>;
@@ -41,6 +50,12 @@ template <typename Fn>
 VectorMath::PairFunction binary(Fn) noexcept
 {
     return &mapVectorPairs<Fn>;
+}
+
+template <typename Fn>
+VectorMath::TripleFunction ternary(Fn) noexcept
+{
+    return &mapVectorTriples<Fn>;
 }
 
 } // namespace
@@ -66,6 +81,11 @@ tests::VectorMath exportKernel(KernelFor<tests::VectorMath, ThisTier>) noexcept
         .fastCos = tests::unary([](F32 x) { return esimd::fastCos(x); }),
         .pow = tests::binary([](F32 x, F32 y) { return esimd::pow(x, y); }),
         .atan2 = tests::binary([](F32 y, F32 x) { return esimd::atan2(y, x); }),
+        .roundHalfAway = tests::unary([](F32 x) { return esimd::roundHalfAway(x); }),
+        .roundProductHalfAway =
+            tests::binary([](F32 x, F32 y) { return esimd::roundHalfAway(x * y); }),
+        .fusedMultiplyAdd = tests::ternary(
+            [](F32 a, F32 b, F32 c) { return esimd::fusedMultiplyAdd(a, b, c); }),
     };
 }
 

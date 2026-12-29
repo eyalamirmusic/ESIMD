@@ -101,7 +101,7 @@ happens to be inconvenient:
 - **A tier after AVX2 must be opt-in**: the README guarantees that
   `esimd_target_kernel_sources(<target> <source>...)` compiles for the baseline and
   AVX2 only, because a wider vector can make a kernel slower. A new tier needs a
-  generated file, a tag, a line in `RunnableKernels` and an explicit request from
+  generated file, a tag, a line in `RunnableKernels` and `exportKernels` and an explicit request from
   the consumer (a new CMake argument, say). Without that request, neither the files
   compiled nor what the lookups return may change.
 - **A tier's compile is never narrower than the baseline**: `RunnableKernels` lists

@@ -2,6 +2,8 @@
 
 #include "Vector.h"
 
+#include <math.h>
+
 // The widest backend that this file's instruction sets allow, whose header does not
 // compile without them. Vector.h asks for less than some of them need: AVX-512F
 // alone for 16 lanes, and 32-bit x86 for SSE2.
@@ -35,6 +37,8 @@
 // Every lane is what the array function of the same name gives for that float, bit
 // for bit, on every instruction set and whatever the other lanes hold. The accuracy
 // and the results for special values are therefore the ones listed in ESIMD.h.
+// `fusedMultiplyAdd` and `roundHalfAway` have no array function: they are C's fmaf and
+// roundf on every lane, bit for bit except for which NaN.
 //
 // Like Vector.h, this compiles at your settings, and three of them matter:
 //
@@ -102,6 +106,13 @@ F32 applyMath(Inputs... inputs)
         return applyInPieces<Fn, B>(inputs...);
 }
 
+#if defined(ESIMD_VECTOR_NEON) || defined(ESIMD_VECTOR_AVX512)                      \
+    || defined(ESIMD_VECTOR_AVX2_FMA)
+constexpr auto fmaIsFused = true;
+#else
+constexpr auto fmaIsFused = false;
+#endif
+
 } // namespace
 } // namespace detail
 
@@ -168,6 +179,53 @@ static inline F32 fastSin(F32 x)
 static inline F32 fastCos(F32 x)
 {
     return detail::applyMath<kernels::FastCos>(x);
+}
+
+// a * b + c, rounded once. Without a fused instruction it calls fmaf lane by lane,
+// which is slow; F32::fma is the fast one, and rounds twice there.
+static inline F32 fusedMultiplyAdd(F32 a, F32 b, F32 c)
+{
+    if constexpr (detail::fmaIsFused)
+    {
+        return c.fma(a, b);
+    }
+    else
+    {
+        const auto x = detail::LaneArray {a};
+        const auto y = detail::LaneArray {b};
+        const auto z = detail::LaneArray {c};
+
+        float out[F32::lanes];
+        for (auto i = 0; i < F32::lanes; ++i)
+            out[i] = ::fmaf(x.values[i], y.values[i], z.values[i]);
+
+        return F32::load(out);
+    }
+}
+
+// The nearest integer, and the one away from zero for a half
+static inline F32 roundHalfAway(F32 x)
+{
+#if defined(ESIMD_VECTOR_NEON)
+    return {vrndaq_f32(x.v)};
+#elif defined(ESIMD_VECTOR_SCALAR)
+    auto lanes = detail::LaneArray {x};
+    for (auto& lane: lanes.values)
+        lane = ::roundf(lane);
+
+    return F32::load(lanes.values);
+#else
+    // Contraction could fuse the subtraction with a product that x came from.
+    const auto value = F32 {backend::roundedAlone(x.v)};
+    const auto whole = F32::trunc(value);
+    const auto signBit = value.asUnsigned() & U32::broadcast(0x80000000u);
+    const auto awayFromZero =
+        F32::fromBits(signBit | F32::broadcast(1.f).asUnsigned());
+
+    return select(F32::abs(value - whole) >= F32::broadcast(0.5f),
+                  whole + awayFromZero,
+                  whole);
+#endif
 }
 
 } // namespace ESIMD_VECTOR_NAMESPACE

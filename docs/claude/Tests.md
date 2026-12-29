@@ -55,6 +55,12 @@ both ends of memory that has an unreadable page on either side
 checks which kernels `KernelTiers.h` offers (two where the AVX2 tests can run, one elsewhere), that
 they are ordered by lane count, and that repeated lookups return the same stored
 kernel and export each tier once.
+`Tests/KernelExportTests.cpp` checks that `exportKernels` agrees with those lookups and
+exports afresh on every call, that an AVX2 export may ask for the baseline kernel, and
+that kernels registered by the static initialisers of `KernelRegistration.cpp`, which is
+compiled once, run on every tier.
+`Tests/AtomicsTests.cpp` checks every function of `Atomics.h` on every tier, and one
+counter shared by threads on different tiers (not on WebAssembly, which has no threads).
 `Tests/HalfFloatTests.cpp` checks the half-float conversions on every backend the CPU
 runs against a branching scalar version of its own: all 65,536 halves widened, and
 three million floats narrowed and rounded, among them every half and every midpoint
@@ -85,6 +91,15 @@ every bit pattern, a million random pairs for `pow` and `atan2`, and all edge va
 and their pairs. `Tests/VectorMathKernels.cpp` turns FP contraction on for itself
 under Clang (GCC's default is on), so the test fails if the guard in
 `Backend/Contraction.h` stops working.
+It also compares `fusedMultiplyAdd` and `roundHalfAway` with `fmaf` and `roundf`, each
+edge case in every lane, and rounds a product, which contraction must not fuse with the
+subtraction inside `roundHalfAway`. No CI lane compiles AVX2 without FMA;
+`-DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_CXX_FLAGS=-mavx2` on a Mac does, and Rosetta
+runs it.
+`Tests/LoopTests.cpp` records every call the loops of `Loops.h` make, on every tier
+and for three index types: all lengths up to a few unrolled widths and blocks, from
+several beginnings and up to the type's largest value, and every mask for
+`forEachActiveLane`. `Tests/LoopKernels.cpp` holds the recording kernels.
 `Tests/Avx2SourceTests.cpp` calls a fused multiply-add in a file added with
 `esimd_target_avx2_sources` and checks that the result was fused. The same file
 exposes the internal `Avx2::floorToInt`, checked against `std::floor`. It has

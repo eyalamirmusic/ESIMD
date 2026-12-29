@@ -90,9 +90,26 @@ It has two halves:
   const auto shaped = esimd::tanh(x * drive) * level;
   ```
 
-  They hold that promise with FMA contraction on, but not under `-ffast-math`,
+  Two more give C's `fmaf` and `roundf` in every lane: `fusedMultiplyAdd(a, b, c)` is
+  `a * b + c` rounded once, also on a CPU without such an instruction, where it is
+  slow and `F32::fma` rounds twice, and `roundHalfAway(x)` rounds to the nearest
+  integer, halves away from zero.
+
+  They all hold that promise with FMA contraction on, but not under `-ffast-math`,
   `/fp:fast` or `/fp:contract`. Call them from code with internal linkage, such as a
   kernel in an unnamed namespace.
+- **Register loops** (`ESIMD/Loops.h`). The loop around a kernel, written once for
+  every vector width and compiler (see below).
+- **Relaxed atomics** (`ESIMD/Atomics.h`). `load`, `store`, `fetchAdd`, `fetchSub`,
+  `fetchAnd`, `fetchOr`, `fetchXor` and `exchange` in `esimd::relaxed` work on a plain,
+  aligned `std::uint32_t`. Each is atomic but does not order any other memory access;
+  the last six return the value from before, and arithmetic wraps. Unlike
+  `std::atomic_ref`, they are safe in a kernel that is also compiled for AVX2 (see
+  below). Call them from code with internal linkage too:
+
+  ```cpp
+  const auto slot = esimd::relaxed::fetchAdd(&used, 1);
+  ```
 
 `ESIMD/Ops.h` adds buffer-level conveniences over the array primitives for
 anything with `data()` and `size()` — `std::vector`, `std::span`, a fixed array —
@@ -135,6 +152,38 @@ position += blockSize * ratio;
 
 The sample must hold the two neighbours of every position read, up to index
 `int(position + (blockSize - 1) * ratio) + 1`.
+
+## Register loops
+
+`ESIMD/Loops.h` walks a range one register at a time, the short one at the end
+included, and performs well on every compiler:
+
+```cpp
+#include <ESIMD/Loops.h>
+
+esimd::forEachRegister(0, count, [&](int index, int activeLanes)
+{
+    const auto x = esimd::loadPartial(in + index, activeLanes);
+    esimd::storePartial(out + index, x * gain, activeLanes);
+});
+```
+
+- `forEachRegister(begin, end, body)` calls `body(index, activeLanes)` for every
+  register from `begin` up to `end`. `activeLanes` is `F32::lanes`, except that the
+  last call may have fewer.
+- `forEachBlock<128>(begin, end, body)` calls `body(index, activeCount)` for every
+  block of 128 elements, or another multiple of `F32::lanes`, and the last one may
+  have fewer. It suits a kernel that keeps intermediate values in small arrays.
+- `forEachCoveringRegister(count, body)` calls `body(index)` for each register needed
+  to hold `count` elements, starting from 0. The last may reach past `count`, up to
+  `roundUpToRegisters(count)`, so give it arrays of that size.
+- `forEachActiveLane(mask, visit)` calls `visit(lane)` for each lane set in an
+  `esimd::Mask`, for what has to be done one lane at a time.
+
+All of them go in ascending order and call nothing for an empty range. The index is
+an `int`, a `std::uint32_t` or any wider integer, and a range may end at the largest
+value of its type. `begin <= end` is required and not checked. Call them from code
+with internal linkage, such as a kernel in an unnamed namespace.
 
 ## Math functions
 
@@ -360,6 +409,20 @@ They also work during static initialization. The struct has to be
 default-constructible and copyable. Compile definitions the kernel needs go on the target: properties set on `Mix.cpp` itself
 do not reach the AVX2 compile.
 
+`exportKernels<Mix>()` gives the same kernels as `runnableKernels<Mix>()`, but by value,
+and stores nothing. Use it where code can be unloaded, such as in a plugin: the plugins
+of one process can share what the other three store, function pointers into a plugin
+that is gone included. It also works during static initialization, so a file outside
+`esimd_target_kernel_sources` can put kernels in a registry of your own:
+
+```cpp
+const auto kernels = esimd::exportKernels<Mix>();
+registerMix(kernels.baseline(), kernels.widest());
+```
+
+`baseline()` and `widest()` return references into `kernels`, so keep it while you use
+them, or copy the kernel.
+
 `esimd::F32` and everything else in `Vector.h` has a separate identity per
 instruction set, and the two never mix in the linked program. The unnamed
 namespace is your part of the job: it gives each compile its own copy of the
@@ -446,7 +509,9 @@ Lib/ESIMD/
   Ops.h         Buffer-level helpers over it
   Vector.h      The register-level vector types (F32, F64, I32, U32, Mask)
   VectorMath.h  The math functions on one F32
+  Loops.h       Loops over a range, one register or block at a time
   KernelTiers.h Your own kernels, per instruction set and chosen at runtime
+  Atomics.h     Relaxed atomic operations on a plain std::uint32_t
   Cpu.h         The runtime checks for AVX2 with FMA and for AVX-512
   Backends.h    Per-backend entry points (internal; the tests and bench use it)
   Backend/      Scalar, SSE2, AVX2, NEON and WebAssembly SIMD128 lane types

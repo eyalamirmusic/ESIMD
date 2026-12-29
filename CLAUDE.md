@@ -31,7 +31,7 @@ Claude keeps `ESIMD_UNITY_BUILD` off.
 
 Under `Lib/ESIMD/`:
 
-- `ESIMD.h`, `Ops.h`, `Vector.h`, `VectorMath.h`, `KernelTiers.h`, `Cpu.h` — the public headers. `Backends.h` is internal.
+- `ESIMD.h`, `Ops.h`, `Vector.h`, `VectorMath.h`, `Loops.h`, `KernelTiers.h`, `Atomics.h`, `Cpu.h` — the public headers. `Backends.h` is internal.
 - `Backend/` — the lane types per ISA. `Scalar` is the reference and the test oracle.
 - `Kernels/` — each kernel, written once as a template over a backend.
 - `Tu/` — one translation unit per ISA.
