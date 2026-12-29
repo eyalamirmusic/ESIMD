@@ -208,6 +208,12 @@ static inline F32 roundHalfAway(F32 x)
 {
 #if defined(ESIMD_VECTOR_NEON)
     return {vrndaq_f32(x.v)};
+#elif defined(ESIMD_VECTOR_SCALAR)
+    auto lanes = detail::LaneArray {x};
+    for (auto& lane: lanes.values)
+        lane = ::roundf(lane);
+
+    return F32::load(lanes.values);
 #else
     // Contraction could fuse the subtraction with a product that x came from.
     const auto value = F32 {backend::roundedAlone(x.v)};
